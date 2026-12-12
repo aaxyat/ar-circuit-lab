@@ -40,7 +40,8 @@ import {
 } from './ui/tray.js';
 
 const canvas = document.getElementById('lab-canvas');
-const ctx = canvas.getContext('2d');
+const ctx =
+  canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
 const videoEl = document.getElementById('webcam');
 
 const btnModeWorkbench = document.getElementById('btn-mode-workbench');
@@ -94,7 +95,7 @@ const guide = new GuideController(
 );
 
 function resizeCanvas() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
   state.width = window.innerWidth;
   state.height = window.innerHeight;
   canvas.width = Math.floor(state.width * dpr);
@@ -929,28 +930,66 @@ function updateEffectsAndParticles(nowMs, dtSec) {
     audio.playStormAlert(nowMs);
   }
 
-  const alive = [];
-  for (const p of state.particles) {
+  const MAX_PARTICLES = 120;
+  let writeIdx = 0;
+  for (let i = 0; i < state.particles.length; i++) {
+    const p = state.particles[i];
     p.x += p.vx;
     p.y += p.vy;
     if (p.kind === 'spark') p.vy += 0.18;
     p.life -= dtSec;
-    if (p.life > 0) alive.push(p);
+    if (p.life > 0) {
+      state.particles[writeIdx++] = p;
+    }
   }
-  state.particles = alive;
+  state.particles.length = Math.min(writeIdx, MAX_PARTICLES);
 }
 
-function updateHudDom() {
-  statusText.textContent = state.tracker.statusText;
-  statusDot.classList.toggle('hand-ok', state.cursor.handDetected);
-  statusDot.classList.toggle(
-    'mouse-only',
-    !state.cursor.handDetected && (state.tracker.mouseOnly || !state.tracker.gesturesEnabled)
-  );
-  fpsText.textContent = `${Math.round(state.fps)} fps`;
-  btnZoomReset.textContent = `${Math.round(state.camera.zoom * 100)}%`;
+const hudCache = {
+  statusText: '',
+  handOk: null,
+  mouseOnly: null,
+  fpsInt: -1,
+  zoomPct: -1,
+  alertVisible: null,
+  alertText: '',
+  cutHidden: null,
+  hologramOpen: null,
+};
 
-  if (state.alerts.length > 0) {
+function updateHudDom() {
+  if (hudCache.statusText !== state.tracker.statusText) {
+    hudCache.statusText = state.tracker.statusText;
+    statusText.textContent = hudCache.statusText;
+  }
+  const handOk = Boolean(state.cursor.handDetected);
+  if (hudCache.handOk !== handOk) {
+    hudCache.handOk = handOk;
+    statusDot.classList.toggle('hand-ok', handOk);
+  }
+  const mouseOnly =
+    !state.cursor.handDetected && (state.tracker.mouseOnly || !state.tracker.gesturesEnabled);
+  if (hudCache.mouseOnly !== mouseOnly) {
+    hudCache.mouseOnly = mouseOnly;
+    statusDot.classList.toggle('mouse-only', mouseOnly);
+  }
+  const fpsInt = Math.round(state.fps);
+  if (hudCache.fpsInt !== fpsInt) {
+    hudCache.fpsInt = fpsInt;
+    fpsText.textContent = `${fpsInt} fps`;
+  }
+  const zoomPct = Math.round(state.camera.zoom * 100);
+  if (hudCache.zoomPct !== zoomPct) {
+    hudCache.zoomPct = zoomPct;
+    btnZoomReset.textContent = `${zoomPct}%`;
+  }
+
+  const hasAlerts = state.alerts.length > 0;
+  if (hudCache.alertVisible !== hasAlerts) {
+    hudCache.alertVisible = hasAlerts;
+    alertBanner.classList.toggle('hidden', !hasAlerts);
+  }
+  if (hasAlerts) {
     let maxStress = 0;
     for (const n of state.nodes) {
       if (n.sim.shorted || n.sim.overload || n.sim.broadcastStorm) {
@@ -960,11 +999,15 @@ function updateHudDom() {
     const pct = Math.round(maxStress * 100);
     const prefix = maxStress < 1 ? `[${pct}%] ` : '';
     const hasFaultWires = state.wires.some((w) => w.sim.shorted || w.sim.storm);
-    btnCutFaults.classList.toggle('hidden', !hasFaultWires);
-    alertBanner.classList.remove('hidden');
-    alertMessage.textContent = prefix + state.alerts.map((a) => a.message).join('  /  ');
-  } else {
-    alertBanner.classList.add('hidden');
+    if (hudCache.cutHidden !== !hasFaultWires) {
+      hudCache.cutHidden = !hasFaultWires;
+      btnCutFaults.classList.toggle('hidden', !hasFaultWires);
+    }
+    const msg = prefix + state.alerts.map((a) => a.message).join('  /  ');
+    if (hudCache.alertText !== msg) {
+      hudCache.alertText = msg;
+      alertMessage.textContent = msg;
+    }
   }
 }
 
@@ -987,7 +1030,11 @@ function tick(nowMs) {
 
   tracker.update(nowMs);
   updateHologramAnimation(state, dtSec);
-  document.body.classList.toggle('hologram-open', state.hologram.active && !state.hologram.closing);
+  const holoOpen = Boolean(state.hologram.active && !state.hologram.closing);
+  if (hudCache.hologramOpen !== holoOpen) {
+    hudCache.hologramOpen = holoOpen;
+    document.body.classList.toggle('hologram-open', holoOpen);
+  }
 
   if (state.hologram.active) {
     const wheelDeltaY = tracker.consumeWheelDelta();

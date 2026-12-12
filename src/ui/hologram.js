@@ -7,6 +7,53 @@ export const HOLO_MIN_ZOOM = 0.5;
 export const HOLO_MAX_ZOOM = 2.6;
 export const HOLO_COLLAPSE_ZOOM = 0.47;
 
+const SCANLINE_CACHE = new Map();
+const TEXT_WRAP_CACHE = new Map();
+
+function getScanlinePattern(ctx, accentHex) {
+  if (typeof document === 'undefined' || typeof ctx.createPattern !== 'function') return null;
+  let pat = SCANLINE_CACHE.get(accentHex);
+  if (!pat) {
+    const off = document.createElement('canvas');
+    off.width = 4;
+    off.height = 8;
+    const octx = off.getContext('2d');
+    if (!octx) return null;
+    octx.fillStyle = hexToRgba(accentHex, 0.045);
+    octx.fillRect(0, 0, 4, 1);
+    pat = ctx.createPattern(off, 'repeat');
+    if (pat) {
+      if (SCANLINE_CACHE.size > 16) SCANLINE_CACHE.clear();
+      SCANLINE_CACHE.set(accentHex, pat);
+    }
+  }
+  return pat;
+}
+
+function wrapTextCached(ctx, text, maxWidth, font) {
+  const key = `${font}|${Math.round(maxWidth)}|${text}`;
+  const cached = TEXT_WRAP_CACHE.get(key);
+  if (cached) return cached;
+
+  ctx.font = font;
+  const words = text.split(' ');
+  const lines = [];
+  let line = '';
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w;
+    if (ctx.measureText(test).width <= maxWidth || !line) {
+      line = test;
+    } else {
+      lines.push(line);
+      line = w;
+    }
+  }
+  if (line) lines.push(line);
+  if (TEXT_WRAP_CACHE.size > 200) TEXT_WRAP_CACHE.clear();
+  TEXT_WRAP_CACHE.set(key, lines);
+  return lines;
+}
+
 export function preloadHologramImages() {
   // Handled cleanly by on-demand Three.js 3D PBR geometry caching
 }
@@ -488,11 +535,21 @@ export function renderHologramOverlay(ctx, state, timeMs) {
   ctx.fillStyle = glowGrad;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle Stark horizontal scanlines
-  ctx.fillStyle = hexToRgba(accent, 0.03 * alphaScale);
+  // Subtle Stark horizontal scanlines (single cached pattern fill instead of loop)
+  const scanPat = getScanlinePattern(ctx, accent);
   const scanOffset = (timeMs * 0.03) % 8;
-  for (let sy = scanOffset; sy < height; sy += 8) {
-    ctx.fillRect(0, sy, width, 1);
+  if (scanPat) {
+    ctx.save();
+    ctx.translate(0, scanOffset);
+    ctx.globalAlpha = alphaScale;
+    ctx.fillStyle = scanPat;
+    ctx.fillRect(0, -8, width, height + 8);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = hexToRgba(accent, 0.03 * alphaScale);
+    for (let sy = scanOffset; sy < height; sy += 16) {
+      ctx.fillRect(0, sy, width, 1);
+    }
   }
 
   // Outer frame HUD brackets
@@ -690,22 +747,12 @@ export function renderHologramOverlay(ctx, state, timeMs) {
         ctx.fillText(item.callout.title, cardX + 11, item.cardY + 19, cardW - 20);
 
         ctx.fillStyle = `rgba(218, 229, 240, ${0.86 * labelAlpha})`;
-        ctx.font = '400 10.5px "SF Pro Display", "Avenir Next", sans-serif';
-        // Simple 2-line wrap within cardW - 20
-        const words = item.callout.detail.split(' ');
-        let line1 = '';
-        let line2 = '';
-        for (const w of words) {
-          const test = line1 ? `${line1} ${w}` : w;
-          if (ctx.measureText(test).width <= cardW - 22 || !line1) {
-            line1 = test;
-          } else {
-            line2 = line2 ? `${line2} ${w}` : w;
-          }
-        }
-        ctx.fillText(line1, cardX + 11, item.cardY + 35, cardW - 22);
-        if (line2) {
-          ctx.fillText(line2, cardX + 11, item.cardY + 48, cardW - 22);
+        const detailFont = '400 10.5px "SF Pro Display", "Avenir Next", sans-serif';
+        ctx.font = detailFont;
+        const lines = wrapTextCached(ctx, item.callout.detail, cardW - 22, detailFont);
+        ctx.fillText(lines[0] || '', cardX + 11, item.cardY + 35, cardW - 22);
+        if (lines[1]) {
+          ctx.fillText(lines[1], cardX + 11, item.cardY + 48, cardW - 22);
         }
       }
     };
@@ -850,22 +897,11 @@ export function renderHologramOverlay(ctx, state, timeMs) {
   ctx.textAlign = 'left';
   ctx.fillText('HOW IT WORKS', panelX + 16, panelY + 54);
 
-  // Word-wrap howItWorks explanation across panelW - 32
+  // Word-wrap howItWorks explanation (cached)
   ctx.fillStyle = `rgba(226, 232, 240, ${0.92 * alphaScale})`;
-  ctx.font = '400 13px "SF Pro Display", "Avenir Next", sans-serif';
-  const descWords = data.howItWorks.split(' ');
-  const descLines = [];
-  let currentLine = '';
-  for (const w of descWords) {
-    const candidate = currentLine ? `${currentLine} ${w}` : w;
-    if (ctx.measureText(candidate).width <= panelW - 34 || !currentLine) {
-      currentLine = candidate;
-    } else {
-      descLines.push(currentLine);
-      currentLine = w;
-    }
-  }
-  if (currentLine) descLines.push(currentLine);
+  const descFont = '400 13px "SF Pro Display", "Avenir Next", sans-serif';
+  ctx.font = descFont;
+  const descLines = wrapTextCached(ctx, data.howItWorks, panelW - 34, descFont);
   for (let i = 0; i < Math.min(2, descLines.length); i++) {
     ctx.fillText(descLines[i], panelX + 16, panelY + 73 + i * 18);
   }

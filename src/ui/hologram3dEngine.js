@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { buildComponent3D } from './hologram3dModels.js';
 
 let ctxState = null;
+const _projVec = new THREE.Vector3();
+const _faultColor = new THREE.Color(0xef4444);
+const _accentColor = new THREE.Color('#22d3ee');
 
 function ensureEngine() {
   if (ctxState) {
@@ -88,9 +91,15 @@ function getOrCreateModel(eng, type) {
 }
 
 function applyMaterialMode(model, xray, accentHex, telemetry) {
-  const isFaulted = Boolean(telemetry?.overrideColor);
-  const isPowered = telemetry?.label === 'LIVE / ACTIVE';
-  const accentColor = new THREE.Color(accentHex || '#22d3ee');
+  const label = telemetry?.label || '';
+  const overrideColor = telemetry?.overrideColor || '';
+  const matKey = `${xray ? 1 : 0}|${accentHex || ''}|${label}|${overrideColor}`;
+  if (model._lastMatKey === matKey) return;
+  model._lastMatKey = matKey;
+
+  const isFaulted = Boolean(overrideColor);
+  const isPowered = label === 'LIVE / ACTIVE';
+  _accentColor.set(accentHex || '#22d3ee');
 
   model.group.traverse((child) => {
     if (!child.isMesh || !child.material || !child.userData.origMat) return;
@@ -105,7 +114,7 @@ function applyMaterialMode(model, xray, accentHex, telemetry) {
         mat.depthWrite = true;
         if (mat.color) mat.color.setHex(orig.colorHex);
         if (mat.emissive) {
-          mat.emissive.copy(isFaulted ? new THREE.Color(0xef4444) : accentColor);
+          mat.emissive.copy(isFaulted ? _faultColor : _accentColor);
           mat.emissiveIntensity = 1.05;
         }
       } else {
@@ -113,9 +122,9 @@ function applyMaterialMode(model, xray, accentHex, telemetry) {
         mat.transparent = true;
         mat.opacity = 0.28;
         mat.depthWrite = false;
-        if (mat.color) mat.color.copy(accentColor);
+        if (mat.color) mat.color.copy(_accentColor);
         if (mat.emissive) {
-          mat.emissive.copy(accentColor);
+          mat.emissive.copy(_accentColor);
           mat.emissiveIntensity = 0.55;
         }
       }
@@ -147,7 +156,7 @@ export function renderComponent3D(type, width, height, state, timeMs, accentHex,
   const eng = ensureEngine();
   if (!eng || width <= 0 || height <= 0) return null;
 
-  const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+  const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 1.25) : 1;
   if (eng.width !== width || eng.height !== height || eng.dpr !== dpr) {
     eng.width = width;
     eng.height = height;
@@ -218,14 +227,13 @@ export function renderComponent3D(type, width, height, state, timeMs, accentHex,
 
   eng.renderer.render(eng.scene, eng.camera);
 
-  const tmpVec = new THREE.Vector3();
   const projectAnchor = (anchorPt) => {
-    tmpVec.set(anchorPt[0], anchorPt[1], anchorPt[2]).applyMatrix4(eng.pivot.matrixWorld);
-    tmpVec.project(eng.camera);
+    _projVec.set(anchorPt[0], anchorPt[1], anchorPt[2]).applyMatrix4(eng.pivot.matrixWorld);
+    _projVec.project(eng.camera);
     return {
-      x: (tmpVec.x * 0.5 + 0.5) * width,
-      y: (-tmpVec.y * 0.5 + 0.5) * height,
-      z: tmpVec.z,
+      x: (_projVec.x * 0.5 + 0.5) * width,
+      y: (-_projVec.y * 0.5 + 0.5) * height,
+      z: _projVec.z,
       scale: 1,
     };
   };

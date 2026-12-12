@@ -91,7 +91,24 @@ function getPinColor(kind) {
 
 export function renderScene(ctx, state, videoEl, time) {
   const { width, height } = state;
-  ctx.clearRect(0, 0, width, height);
+
+  // When full-screen hologram has finished expanding, skip occluded grid/components/tray draws
+  if (state.hologram.active && state.hologram.progress >= 0.99) {
+    if (
+      state.viewMode === 'ar' &&
+      state.tracker.cameraActive &&
+      videoEl &&
+      videoEl.readyState >= 2
+    ) {
+      drawMirroredWebcamFeed(ctx, videoEl, width, height);
+    } else {
+      ctx.fillStyle = '#030912';
+      ctx.fillRect(0, 0, width, height);
+    }
+    renderHologramOverlay(ctx, state, time);
+    drawCursor(ctx, state);
+    return;
+  }
 
   drawBackground(ctx, state, videoEl);
 
@@ -122,6 +139,22 @@ export function renderScene(ctx, state, videoEl, time) {
   drawCursor(ctx, state);
 }
 
+function drawMirroredWebcamFeed(ctx, videoEl, width, height) {
+  ctx.save();
+  const vw = videoEl.videoWidth || 640;
+  const vh = videoEl.videoHeight || 480;
+  const scale = Math.max(width / vw, height / vh);
+  const drawW = vw * scale;
+  const drawH = vh * scale;
+  const dx = (width - drawW) / 2;
+  const dy = (height - drawH) / 2;
+
+  ctx.translate(width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(videoEl, width - dx - drawW, dy, drawW, drawH);
+  ctx.restore();
+}
+
 function drawBackground(ctx, state, videoEl) {
   const { width, height } = state;
 
@@ -131,19 +164,7 @@ function drawBackground(ctx, state, videoEl) {
     videoEl &&
     videoEl.readyState >= 2
   ) {
-    ctx.save();
-    const vw = videoEl.videoWidth || 1280;
-    const vh = videoEl.videoHeight || 720;
-    const scale = Math.max(width / vw, height / vh);
-    const drawW = vw * scale;
-    const drawH = vh * scale;
-    const dx = (width - drawW) / 2;
-    const dy = (height - drawH) / 2;
-
-    ctx.translate(width, 0);
-    ctx.scale(-1, 1);
-    ctx.drawImage(videoEl, width - dx - drawW, dy, drawW, drawH);
-    ctx.restore();
+    drawMirroredWebcamFeed(ctx, videoEl, width, height);
 
     ctx.fillStyle = 'rgba(17, 19, 21, 0.34)';
     ctx.fillRect(0, 0, width, height);
@@ -153,13 +174,13 @@ function drawBackground(ctx, state, videoEl) {
     ctx.fillRect(0, 0, width, height);
   }
 
-  // Subtle physical cutting-mat dot & fiducial crosshair grid (tracks camera zoom & pan)
-  const step = 36;
-  const majorEvery = 4;
+  // Subtle physical cutting-mat dot & fiducial crosshair grid (batched into 2 draw passes)
+  const { zoom, panX, panY } = state.camera;
+  const step = zoom < 0.7 ? 72 : 36;
+  const majorEvery = zoom < 0.7 ? 2 : 4;
   const gridRight = width - TRAY_WIDTH;
   const dotAlpha = state.viewMode === 'ar' ? 0.18 : 0.22;
   const crossAlpha = state.viewMode === 'ar' ? 0.28 : 0.34;
-  const { zoom, panX, panY } = state.camera;
 
   const worldLeft = (0 - panX) / zoom;
   const worldRight = (gridRight - panX) / zoom;
@@ -179,28 +200,38 @@ function drawBackground(ctx, state, videoEl) {
   ctx.scale(zoom, zoom);
 
   const invZ = 1 / zoom;
+  const d = 1.5 * invZ;
+  const halfD = d * 0.5;
+  const arm = 3.5 * invZ;
+
+  // Pass 1: minor dots (single fillStyle)
+  ctx.fillStyle = `rgba(110, 119, 129, ${dotAlpha})`;
   for (let ix = ixStart; ix <= ixEnd; ix++) {
     const x = ix * step;
+    const majorX = ix % majorEvery === 0;
     for (let iy = iyStart; iy <= iyEnd; iy++) {
-      const y = iy * step;
-      const isMajor = ix % majorEvery === 0 && iy % majorEvery === 0;
-      if (isMajor) {
-        ctx.strokeStyle = `rgba(139, 148, 158, ${crossAlpha})`;
-        ctx.lineWidth = invZ;
-        const arm = 3.5 * invZ;
-        ctx.beginPath();
-        ctx.moveTo(x - arm, y);
-        ctx.lineTo(x + arm, y);
-        ctx.moveTo(x, y - arm);
-        ctx.lineTo(x, y + arm);
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = `rgba(110, 119, 129, ${dotAlpha})`;
-        const d = 1.5 * invZ;
-        ctx.fillRect(x - d * 0.5, y - d * 0.5, d, d);
-      }
+      if (majorX && iy % majorEvery === 0) continue;
+      ctx.fillRect(x - halfD, iy * step - halfD, d, d);
     }
   }
+
+  // Pass 2: major fiducial crosshairs (single stroke path)
+  ctx.strokeStyle = `rgba(139, 148, 158, ${crossAlpha})`;
+  ctx.lineWidth = invZ;
+  ctx.beginPath();
+  for (let ix = ixStart; ix <= ixEnd; ix++) {
+    if (ix % majorEvery !== 0) continue;
+    const x = ix * step;
+    for (let iy = iyStart; iy <= iyEnd; iy++) {
+      if (iy % majorEvery !== 0) continue;
+      const y = iy * step;
+      ctx.moveTo(x - arm, y);
+      ctx.lineTo(x + arm, y);
+      ctx.moveTo(x, y - arm);
+      ctx.lineTo(x, y + arm);
+    }
+  }
+  ctx.stroke();
   ctx.restore();
 }
 

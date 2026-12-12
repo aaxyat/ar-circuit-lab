@@ -76,9 +76,7 @@ body.mouse-mode #lab-canvas {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  background: rgba(23, 26, 30, 0.94);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(23, 26, 30, 0.96);
   border-bottom: 1px solid var(--hairline);
   z-index: 20;
 }
@@ -251,9 +249,7 @@ body.mouse-mode #lab-canvas {
   width: 284px;
   padding: 13px 14px;
   border-radius: 8px;
-  background: rgba(23, 26, 30, 0.92);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(23, 26, 30, 0.96);
   border: 1px solid var(--hairline);
   z-index: 18;
 }

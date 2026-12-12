@@ -18,6 +18,7 @@ const EDGE_MARGIN_Y = 0.12;
 const HAND_LOSS_GRACE_MS = 220;
 const TWO_HAND_LOSS_GRACE_MS = 260;
 const BOTH_PINCH_RELEASE_GRACE_MS = 220;
+const MIN_DETECT_INTERVAL_MS = 33;
 
 const MIN_ALPHA = 0.14;
 const MAX_ALPHA = 0.45;
@@ -176,10 +177,13 @@ export class HandTracker {
     this.landmarker = null;
     this.stream = null;
     this.lastVideoTime = -1;
+    this.lastDetectMs = -Infinity;
     this.lastHandSeenMs = -Infinity;
 
     this.smoothX = state.width * 0.4;
     this.smoothY = state.height * 0.5;
+    this.lastTargetX = this.smoothX;
+    this.lastTargetY = this.smoothY;
     this.hasSmoothInit = false;
 
     this.handGrabbing = false;
@@ -255,8 +259,9 @@ export class HandTracker {
     if (!this.stream) {
       this.stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+          frameRate: { ideal: 30, max: 30 },
           facingMode: 'user',
         },
         audio: false,
@@ -398,8 +403,9 @@ export class HandTracker {
       this.videoEl.readyState >= 2
     ) {
       const videoTime = this.videoEl.currentTime;
-      if (videoTime !== this.lastVideoTime) {
+      if (videoTime !== this.lastVideoTime && nowMs - this.lastDetectMs >= MIN_DETECT_INTERVAL_MS) {
         this.lastVideoTime = videoTime;
+        this.lastDetectMs = nowMs;
         const result = this.landmarker.detectForVideo(this.videoEl, nowMs);
         if (result.landmarks && result.landmarks.length > 0) {
           handDetected = true;
@@ -503,6 +509,8 @@ export class HandTracker {
           const lm = primary.lm;
           const targetX = primary.x;
           const targetY = primary.y;
+          this.lastTargetX = targetX;
+          this.lastTargetY = targetY;
 
           if (!this.hasSmoothInit) {
             this.smoothX = targetX;
@@ -557,6 +565,14 @@ export class HandTracker {
       } else if (cursor.handDetected) {
         handDetected = true;
         twoHandActiveNow = twoHand.active;
+        // Keep advancing EMA smoothing smoothly at 60 FPS between 30 Hz MediaPipe frames
+        if (this.hasSmoothInit) {
+          const dist = Math.hypot(this.lastTargetX - this.smoothX, this.lastTargetY - this.smoothY);
+          const speedT = Math.min(1, dist / 95);
+          const alpha = (MIN_ALPHA + (MAX_ALPHA - MIN_ALPHA) * speedT) * 0.65;
+          this.smoothX += alpha * (this.lastTargetX - this.smoothX);
+          this.smoothY += alpha * (this.lastTargetY - this.smoothY);
+        }
       }
     } else if (!this.state.tracker.gesturesEnabled) {
       this.engageFrames = 0;
