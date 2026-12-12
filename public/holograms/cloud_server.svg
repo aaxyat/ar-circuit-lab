@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#061930" />
+      <stop offset="70%" stop-color="#02070d" />
+      <stop offset="100%" stop-color="#000000" />
+    </radialGradient>
+    <linearGradient id="chassisTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#334155" />
+      <stop offset="50%" stop-color="#1e293b" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="chassisSide" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b" />
+      <stop offset="100%" stop-color="#090d14" />
+    </linearGradient>
+    <linearGradient id="handleMetal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e2e8f0" />
+      <stop offset="50%" stop-color="#94a3b8" />
+      <stop offset="100%" stop-color="#475569" />
+    </linearGradient>
+    <filter id="glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="4" result="b" />
+      <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="#000000" />
+  <circle cx="512" cy="512" r="380" fill="url(#bg)" opacity="0.65" />
+
+  <!-- Top Blade Chassis Roof -->
+  <polygon points="220,315 580,175 815,285 455,425" fill="url(#chassisTop)" stroke="#60a5fa" stroke-width="2.2" />
+  <!-- Left Side Depth Wall -->
+  <polygon points="220,315 455,425 455,755 220,645" fill="url(#chassisSide)" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.8" />
+  <!-- Front 3U Faceplate Stack -->
+  <polygon points="455,425 815,285 815,615 455,755" fill="#0c121c" stroke="#22d3ee" stroke-width="2" />
+
+  <!-- 3U Blade Slots -->
+  <polygon points="470,442 800,314 800,400 470,528" fill="#131c2b" stroke="#38bdf8" stroke-width="1.4" />
+  <polygon points="470,544 800,416 800,502 470,630" fill="#131c2b" stroke="#38bdf8" stroke-width="1.4" />
+  <polygon points="470,646 800,518 800,602 470,730" fill="#131c2b" stroke="#38bdf8" stroke-width="1.4" />
+
+  <!-- Ventilated NVMe Drive Bays & Glowing Status LEDs -->
+  <g stroke="#22d3ee" stroke-opacity="0.7" stroke-width="1.2">
+    <polygon points="495,456 565,429 565,478 495,505" fill="#081018" />
+    <polygon points="582,422 652,395 652,444 582,471" fill="#081018" />
+    <polygon points="669,388 739,361 739,410 669,437" fill="#081018" />
+
+    <polygon points="495,558 565,531 565,580 495,607" fill="#081018" />
+    <polygon points="582,524 652,497 652,546 582,573" fill="#081018" />
+    <polygon points="669,490 739,463 739,512 669,539" fill="#081018" />
+
+    <polygon points="495,660 565,633 565,682 495,709" fill="#081018" />
+    <polygon points="582,626 652,599 652,648 582,675" fill="#081018" />
+    <polygon points="669,592 739,565 739,614 669,641" fill="#081018" />
+  </g>
+
+  <!-- Glowing Cyan & Emerald Drive Activity Dots -->
+  <g filter="url(#glow)">
+    <circle cx="512" cy="492" r="5" fill="#38d9a9" />
+    <circle cx="599" cy="458" r="5" fill="#22d3ee" />
+    <circle cx="686" cy="424" r="5" fill="#38d9a9" />
+    <circle cx="512" cy="594" r="5" fill="#22d3ee" />
+    <circle cx="599" cy="560" r="5" fill="#38d9a9" />
+    <circle cx="686" cy="526" r="5" fill="#22d3ee" />
+    <circle cx="512" cy="696" r="5" fill="#38d9a9" />
+    <circle cx="599" cy="662" r="5" fill="#22d3ee" />
+    <circle cx="686" cy="628" r="5" fill="#38d9a9" />
+  </g>
+
+  <!-- Brushed Aluminum Rack Handles -->
+  <polygon points="442,438 462,430 462,742 442,750" fill="url(#handleMetal)" stroke="#67e8f9" stroke-width="1.2" />
+  <polygon points="802,294 822,286 822,598 802,606" fill="url(#handleMetal)" stroke="#67e8f9" stroke-width="1.2" />
+
+  <!-- Side Cooling Fan Grille -->
+  <ellipse cx="338" cy="535" rx="54" ry="72" fill="#070d16" stroke="#22d3ee" stroke-width="2" />
+  <ellipse cx="338" cy="535" rx="32" ry="44" fill="none" stroke="#38bdf8" stroke-dasharray="6 4" stroke-width="1.6" />
+</svg>

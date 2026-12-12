@@ -1,0 +1,1005 @@
+import { CATEGORIES, COMPONENT_DEFS } from '../config/components.js';
+import { HOLOGRAM_DATA } from '../config/hologramData.js';
+import { getNodeById } from '../state.js';
+import { renderComponent3D } from './hologram3dEngine.js';
+
+export const HOLO_MIN_ZOOM = 0.5;
+export const HOLO_MAX_ZOOM = 2.6;
+export const HOLO_COLLAPSE_ZOOM = 0.47;
+
+export function preloadHologramImages() {
+  // Handled cleanly by on-demand Three.js 3D PBR geometry caching
+}
+
+function drawRoundRect(ctx, x, y, w, h, r) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+function hexToRgba(hex, alpha) {
+  const clean = hex.replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((ch) => ch + ch)
+          .join('')
+      : clean;
+  const n = parseInt(full, 16);
+  if (Number.isNaN(n)) return `rgba(34, 211, 238, ${alpha})`;
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+export function projectPoint(x, y, z, rotY, rotX, cx, cy, scale, fov = 5.2) {
+  const cosY = Math.cos(rotY);
+  const sinY = Math.sin(rotY);
+  const cosX = Math.cos(rotX);
+  const sinX = Math.sin(rotX);
+
+  const x1 = x * cosY - z * sinY;
+  const z1 = x * sinY + z * cosY;
+
+  const y2 = y * cosX - z1 * sinX;
+  const z2 = y * sinX + z1 * cosX;
+
+  const p = fov / Math.max(0.25, fov + z2);
+  return {
+    x: cx + x1 * scale * p,
+    y: cy + y2 * scale * p,
+    z: z2,
+    scale: p,
+  };
+}
+
+export function transformPhotoAnchor(nx, ny, imgSize, rotY, rotX, roll, cx, cy) {
+  const cosY = Math.cos(rotY);
+  const sinY = Math.sin(rotY);
+  const cosX = Math.cos(rotX);
+  const sinX = Math.sin(rotX);
+
+  const scaleX = (cosY >= 0 ? 1 : -1) * Math.max(0.08, Math.abs(cosY));
+  const scaleY = Math.max(0.42, Math.cos(rotX * 0.85));
+  const skewY = sinY * 0.09;
+  const skewX = -sinX * 0.08;
+
+  const px = nx * imgSize;
+  const py = ny * imgSize;
+  const mx = px * scaleX + py * skewX;
+  const my = px * skewY + py * scaleY;
+
+  const cosR = Math.cos(roll);
+  const sinR = Math.sin(roll);
+
+  return {
+    x: cx + mx * cosR - my * sinR,
+    y: cy + mx * sinR + my * cosR,
+    scaleX,
+    scaleY,
+    skewX,
+    skewY,
+    cosY,
+    sinY,
+    cosX,
+  };
+}
+
+export function updateHologramAnimation(state, dtSec) {
+  const h = state.hologram;
+  if (!h.active && h.progress <= 0) return;
+
+  if (h.closing) {
+    h.progress = Math.max(0, h.progress - dtSec / 0.26);
+    if (h.progress <= 0) {
+      h.active = false;
+      h.closing = false;
+      h.nodeId = null;
+      h.componentType = null;
+      h.draggingSpin = false;
+      h.manualSpinVel = 0;
+      h.manualPitchVel = 0;
+    }
+  } else if (h.active) {
+    h.progress = Math.min(1, h.progress + dtSec / 0.38);
+  }
+
+  h.zoom += (h.targetZoom - h.zoom) * Math.min(1, dtSec * 12);
+
+  if (!h.draggingSpin && !state.twoHand.bothPinching) {
+    h.rotY = (h.rotY + dtSec * 0.36 + h.manualSpinVel * dtSec) % (Math.PI * 2);
+    h.manualSpinVel *= Math.pow(0.06, dtSec);
+    if (Math.abs(h.manualSpinVel) < 0.005) h.manualSpinVel = 0;
+
+    if (Math.abs(h.manualPitchVel) > 0.004) {
+      h.rotX = Math.max(-1.25, Math.min(1.25, h.rotX + h.manualPitchVel * dtSec));
+      h.manualPitchVel *= Math.pow(0.04, dtSec);
+    } else {
+      h.manualPitchVel = 0;
+    }
+
+    if (h.zoom <= 1.05) {
+      const spring = Math.pow(0.08, dtSec);
+      h.panX *= spring;
+      h.panY *= spring;
+      if (Math.abs(h.panX) < 0.5) h.panX = 0;
+      if (Math.abs(h.panY) < 0.5) h.panY = 0;
+    }
+  }
+}
+
+function buildBoxPolys(center, size, color, fillAlpha, accentOverride) {
+  const [cx, cy, cz] = center;
+  const hx = size[0] * 0.5;
+  const hy = size[1] * 0.5;
+  const hz = size[2] * 0.5;
+  const verts = [
+    [cx - hx, cy - hy, cz - hz],
+    [cx + hx, cy - hy, cz - hz],
+    [cx + hx, cy + hy, cz - hz],
+    [cx - hx, cy + hy, cz - hz],
+    [cx - hx, cy - hy, cz + hz],
+    [cx + hx, cy - hy, cz + hz],
+    [cx + hx, cy + hy, cz + hz],
+    [cx - hx, cy + hy, cz + hz],
+  ];
+  const faces = [
+    [0, 1, 2, 3],
+    [5, 4, 7, 6],
+    [4, 0, 3, 7],
+    [1, 5, 6, 2],
+    [4, 5, 1, 0],
+    [3, 2, 6, 7],
+  ];
+  return {
+    verts,
+    faces,
+    color: accentOverride || color,
+    fillAlpha: fillAlpha ?? 0.11,
+  };
+}
+
+function buildCylinderPrisms(part, accentOverride) {
+  const [cx, cy, cz] = part.center;
+  const segs = 12;
+  const r = part.radius;
+  const half = part.height * 0.5;
+  const axis = part.axis || 'y';
+  const topRing = [];
+  const botRing = [];
+
+  for (let i = 0; i < segs; i++) {
+    const a = (Math.PI * 2 * i) / segs;
+    const ca = Math.cos(a) * r;
+    const sa = Math.sin(a) * r;
+    if (axis === 'x') {
+      topRing.push([cx - half, cy + ca, cz + sa]);
+      botRing.push([cx + half, cy + ca, cz + sa]);
+    } else if (axis === 'z') {
+      topRing.push([cx + ca, cy + sa, cz - half]);
+      botRing.push([cx + ca, cy + sa, cz + half]);
+    } else {
+      topRing.push([cx + ca, cy - half, cz + sa]);
+      botRing.push([cx + ca, cy + half, cz + sa]);
+    }
+  }
+
+  const polys = [];
+  const col = accentOverride || part.color;
+  const alpha = part.fillAlpha ?? 0.11;
+  for (let i = 0; i < segs; i++) {
+    const next = (i + 1) % segs;
+    polys.push({
+      pts: [topRing[i], topRing[next], botRing[next], botRing[i]],
+      color: col,
+      fillAlpha: alpha,
+    });
+  }
+  polys.push({ pts: topRing, color: col, fillAlpha: alpha * 0.9 });
+  polys.push({ pts: botRing, color: col, fillAlpha: alpha * 0.7 });
+  return polys;
+}
+
+function buildDomePolys(part, accentOverride) {
+  const [cx, cy, cz] = part.center;
+  const r = part.radius;
+  const col = accentOverride || part.color;
+  const alpha = part.fillAlpha ?? 0.12;
+  const segs = 14;
+  const rings = [0, 0.42, 0.78, 0.97];
+  const ringPts = rings.map((sinVal) => {
+    const latRadius = Math.sqrt(Math.max(0, 1 - sinVal * sinVal)) * r;
+    const y = cy - sinVal * r;
+    const pts = [];
+    for (let i = 0; i < segs; i++) {
+      const a = (Math.PI * 2 * i) / segs;
+      pts.push([cx + Math.cos(a) * latRadius, y, cz + Math.sin(a) * latRadius]);
+    }
+    return pts;
+  });
+
+  const polys = [];
+  for (let row = 0; row < ringPts.length - 1; row++) {
+    for (let i = 0; i < segs; i++) {
+      const next = (i + 1) % segs;
+      polys.push({
+        pts: [
+          ringPts[row][i],
+          ringPts[row][next],
+          ringPts[row + 1][next],
+          ringPts[row + 1][i],
+        ],
+        color: col,
+        fillAlpha: alpha,
+      });
+    }
+  }
+  return polys;
+}
+
+function getTelemetryStatus(node) {
+  if (!node) {
+    return { label: 'SCHEMATIC', color: '#22d3ee', overrideColor: null };
+  }
+  if (node.sim.blown) {
+    return { label: 'FAULT / BLOWN', color: '#ef4444', overrideColor: '#ef4444' };
+  }
+  if (node.sim.shorted || node.sim.overload || node.sim.broadcastStorm) {
+    return { label: 'FAULT STRESS', color: '#ef4444', overrideColor: '#f87171' };
+  }
+  if (node.sim.powered || node.sim.networkLinked) {
+    return { label: 'LIVE / ACTIVE', color: '#38d9a9', overrideColor: null };
+  }
+  return { label: 'STANDBY', color: '#38bdf8', overrideColor: null };
+}
+
+function drawParts3D(ctx, parts, rotY, rotX, cx, cy, scale, timeMs, overrideColor, alphaScale, fanAngle = 0) {
+  const polys = [];
+  const wireStrokes = [];
+  const vertexGlows = [];
+
+  for (const part of parts) {
+    const col = overrideColor || part.color || '#22d3ee';
+    if (part.kind === 'box') {
+      const box = buildBoxPolys(part.center, part.size, col, part.fillAlpha, overrideColor);
+      const proj = box.verts.map((v) => projectPoint(v[0], v[1], v[2], rotY, rotX, cx, cy, scale));
+      for (const face of box.faces) {
+        const pts = face.map((idx) => proj[idx]);
+        const avgZ = pts.reduce((sum, pt) => sum + pt.z, 0) / pts.length;
+        polys.push({ pts, z: avgZ, color: col, fillAlpha: box.fillAlpha });
+      }
+      for (const pt of proj) {
+        vertexGlows.push(pt);
+      }
+    } else if (part.kind === 'cylinder') {
+      const cylPolys = buildCylinderPrisms(part, overrideColor);
+      for (const cp of cylPolys) {
+        const pts = cp.pts.map((v) => projectPoint(v[0], v[1], v[2], rotY, rotX, cx, cy, scale));
+        const avgZ = pts.reduce((sum, pt) => sum + pt.z, 0) / pts.length;
+        polys.push({ pts, z: avgZ, color: cp.color, fillAlpha: cp.fillAlpha });
+      }
+    } else if (part.kind === 'dome') {
+      const domePolys = buildDomePolys(part, overrideColor);
+      for (const dp of domePolys) {
+        const pts = dp.pts.map((v) => projectPoint(v[0], v[1], v[2], rotY, rotX, cx, cy, scale));
+        const avgZ = pts.reduce((sum, pt) => sum + pt.z, 0) / pts.length;
+        polys.push({ pts, z: avgZ, color: dp.color, fillAlpha: dp.fillAlpha });
+      }
+    } else if (part.kind === 'pins') {
+      for (let i = 0; i < part.count; i++) {
+        const pc = [
+          part.start[0] + part.step[0] * i,
+          part.start[1] + part.step[1] * i,
+          part.start[2] + part.step[2] * i,
+        ];
+        const box = buildBoxPolys(pc, part.size, col, 0.22, overrideColor);
+        const proj = box.verts.map((v) => projectPoint(v[0], v[1], v[2], rotY, rotX, cx, cy, scale));
+        for (const face of box.faces) {
+          const pts = face.map((idx) => proj[idx]);
+          const avgZ = pts.reduce((sum, pt) => sum + pt.z, 0) / pts.length;
+          polys.push({ pts, z: avgZ, color: col, fillAlpha: box.fillAlpha });
+        }
+      }
+    } else if (part.kind === 'ring') {
+      const [rx, ry, rz] = part.center;
+      const axis = part.axis || 'y';
+      const segs = 24;
+      const pts = [];
+      for (let i = 0; i <= segs; i++) {
+        const a = (Math.PI * 2 * i) / segs;
+        const c = Math.cos(a) * part.radius;
+        const s = Math.sin(a) * part.radius;
+        const pt3 =
+          axis === 'x'
+            ? [rx, ry + c, rz + s]
+            : axis === 'z'
+            ? [rx + c, ry + s, rz]
+            : [rx + c, ry, rz + s];
+        pts.push(projectPoint(pt3[0], pt3[1], pt3[2], rotY, rotX, cx, cy, scale));
+      }
+      wireStrokes.push({ pts, color: col, width: 1.6 });
+    } else if (part.kind === 'coil') {
+      const [kx, ky, kz] = part.center;
+      const axis = part.axis || 'y';
+      const turns = part.turns || 4;
+      const steps = turns * 12;
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const a = t * turns * Math.PI * 2;
+        const off = (t - 0.5) * part.height;
+        const c = Math.cos(a) * part.radius;
+        const s = Math.sin(a) * part.radius;
+        const pt3 =
+          axis === 'x' ? [kx + off, ky + c, kz + s] : [kx + c, ky + off, kz + s];
+        pts.push(projectPoint(pt3[0], pt3[1], pt3[2], rotY, rotX, cx, cy, scale));
+      }
+      wireStrokes.push({ pts, color: col, width: 1.7 });
+    } else if (part.kind === 'blades') {
+      const [bx, by, bz] = part.center;
+      const count = part.count || 4;
+      const spin = fanAngle + timeMs * 0.0022;
+      for (let i = 0; i < count; i++) {
+        const a1 = spin + (Math.PI * 2 * i) / count;
+        const a2 = a1 + 0.42;
+        const pts3 = [
+          [bx, by, bz],
+          [bx + Math.cos(a1) * part.radius, by - 0.04, bz + Math.sin(a1) * part.radius],
+          [bx + Math.cos(a2) * part.radius * 0.94, by + 0.04, bz + Math.sin(a2) * part.radius * 0.94],
+        ];
+        const pts = pts3.map((v) => projectPoint(v[0], v[1], v[2], rotY, rotX, cx, cy, scale));
+        const avgZ = pts.reduce((sum, pt) => sum + pt.z, 0) / pts.length;
+        polys.push({ pts, z: avgZ, color: col, fillAlpha: 0.22 });
+      }
+    } else if (part.kind === 'line') {
+      const pts = part.points.map((v) => projectPoint(v[0], v[1], v[2], rotY, rotX, cx, cy, scale));
+      wireStrokes.push({ pts, color: col, width: 1.8 });
+    }
+  }
+
+  // Painter's algorithm sort: draw farthest faces first
+  polys.sort((a, b) => b.z - a.z);
+
+  ctx.save();
+  for (const poly of polys) {
+    if (poly.pts.length < 3) continue;
+    ctx.beginPath();
+    ctx.moveTo(poly.pts[0].x, poly.pts[0].y);
+    for (let i = 1; i < poly.pts.length; i++) {
+      ctx.lineTo(poly.pts[i].x, poly.pts[i].y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = hexToRgba(poly.color, poly.fillAlpha * alphaScale);
+    ctx.fill();
+    ctx.strokeStyle = hexToRgba(poly.color, 0.78 * alphaScale);
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+  }
+
+  for (const w of wireStrokes) {
+    if (w.pts.length < 2) continue;
+    ctx.beginPath();
+    ctx.moveTo(w.pts[0].x, w.pts[0].y);
+    for (let i = 1; i < w.pts.length; i++) {
+      ctx.lineTo(w.pts[i].x, w.pts[i].y);
+    }
+    ctx.strokeStyle = hexToRgba(w.color, 0.9 * alphaScale);
+    ctx.lineWidth = w.width;
+    ctx.stroke();
+  }
+
+  // Bright holographic vertex nodes
+  for (const pt of vertexGlows) {
+    ctx.fillStyle = hexToRgba('#e0f2fe', 0.7 * alphaScale);
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawCornerBrackets(ctx, x, y, w, h, len, color, lineWidth = 1.8) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineWidth;
+  ctx.beginPath();
+  // Top-left
+  ctx.moveTo(x, y + len);
+  ctx.lineTo(x, y);
+  ctx.lineTo(x + len, y);
+  // Top-right
+  ctx.moveTo(x + w - len, y);
+  ctx.lineTo(x + w, y);
+  ctx.lineTo(x + w, y + len);
+  // Bottom-right
+  ctx.moveTo(x + w, y + h - len);
+  ctx.lineTo(x + w, y + h);
+  ctx.lineTo(x + w - len, y + h);
+  // Bottom-left
+  ctx.moveTo(x + len, y + h);
+  ctx.lineTo(x, y + h);
+  ctx.lineTo(x, y + h - len);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function resolveColumnLayout(items, minY, maxY, gap = 74) {
+  items.sort((a, b) => a.proj.y - b.proj.y);
+  let cursorY = minY;
+  for (const item of items) {
+    item.cardY = Math.max(cursorY, Math.min(maxY, item.proj.y - 26));
+    cursorY = item.cardY + gap;
+  }
+  // Push back upward if bottom overflowed
+  for (let i = items.length - 1; i >= 0; i--) {
+    const limit = maxY - (items.length - 1 - i) * gap;
+    if (items[i].cardY > limit) {
+      items[i].cardY = Math.max(minY, limit);
+    }
+  }
+}
+
+export function renderHologramOverlay(ctx, state, timeMs) {
+  const h = state.hologram;
+  if (!h.active && h.progress <= 0) return;
+
+  const data = HOLOGRAM_DATA[h.componentType];
+  const def = COMPONENT_DEFS[h.componentType];
+  if (!data || !def) return;
+
+  const { width, height } = state;
+  const p = h.progress;
+  const t = 1 - Math.pow(1 - p, 3); // Cubic ease-out
+  const alphaScale = Math.max(0, Math.min(1, t));
+
+  const node = h.nodeId ? getNodeById(h.nodeId) : null;
+  const telemetry = getTelemetryStatus(node);
+  const accent = telemetry.overrideColor || data.accent || '#22d3ee';
+
+  const stageCx = width * 0.5;
+  const stageCy = height * 0.49;
+  const modelCx = h.originX + (stageCx + h.panX - h.originX) * t;
+  const modelCy = h.originY + (stageCy + h.panY - h.originY) * t;
+  const baseScale = Math.min(width * 0.16, height * 0.24, 188);
+  const modelScale = (24 + (baseScale - 24) * t) * h.zoom;
+
+  ctx.save();
+
+  // 1. Translucent dark holographic veil so AR feed glimmers behind it
+  ctx.fillStyle = `rgba(3, 9, 18, ${0.88 * alphaScale})`;
+  ctx.fillRect(0, 0, width, height);
+
+  // Radial central glow
+  const glowGrad = ctx.createRadialGradient(stageCx, stageCy, 10, stageCx, stageCy, Math.max(width, height) * 0.48);
+  glowGrad.addColorStop(0, hexToRgba(accent, 0.16 * alphaScale));
+  glowGrad.addColorStop(0.55, hexToRgba('#0ea5e9', 0.05 * alphaScale));
+  glowGrad.addColorStop(1, 'rgba(3, 9, 18, 0)');
+  ctx.fillStyle = glowGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle Stark horizontal scanlines
+  ctx.fillStyle = hexToRgba(accent, 0.03 * alphaScale);
+  const scanOffset = (timeMs * 0.03) % 8;
+  for (let sy = scanOffset; sy < height; sy += 8) {
+    ctx.fillRect(0, sy, width, 1);
+  }
+
+  // Outer frame HUD brackets
+  drawCornerBrackets(ctx, 20, 18, width - 40, height - 36, 22, hexToRgba(accent, 0.5 * alphaScale), 1.6);
+
+  // 2. Projector emitter rings & faint volumetric light cone under the 3D hologram
+  const ringY = modelCy + modelScale * 0.92;
+  const ringRadiusX = modelScale * 1.15;
+  const ringRadiusY = modelScale * 0.28;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(modelCx - ringRadiusX * 0.72, ringY);
+  ctx.lineTo(modelCx - modelScale * 1.35, modelCy - modelScale * 0.95);
+  ctx.lineTo(modelCx + modelScale * 1.35, modelCy - modelScale * 0.95);
+  ctx.lineTo(modelCx + ringRadiusX * 0.72, ringY);
+  ctx.closePath();
+  const coneGrad = ctx.createLinearGradient(modelCx, ringY, modelCx, modelCy - modelScale);
+  coneGrad.addColorStop(0, hexToRgba(accent, 0.14 * alphaScale));
+  coneGrad.addColorStop(1, hexToRgba(accent, 0));
+  ctx.fillStyle = coneGrad;
+  ctx.fill();
+
+  ctx.strokeStyle = hexToRgba(accent, 0.55 * alphaScale);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(modelCx, ringY, ringRadiusX, ringRadiusY, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.setLineDash([8, 6]);
+  ctx.lineDashOffset = -timeMs * 0.04;
+  ctx.strokeStyle = hexToRgba('#67e8f9', 0.48 * alphaScale);
+  ctx.beginPath();
+  ctx.ellipse(modelCx, ringY, ringRadiusX * 0.74, ringRadiusY * 0.74, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // Rotating degree ticks around outer halo ring
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(accent, 0.25 * alphaScale);
+  ctx.lineWidth = 1.2;
+  const haloR = modelScale * 1.35;
+  ctx.beginPath();
+  ctx.arc(modelCx, modelCy, haloR, h.rotY, h.rotY + Math.PI * 0.55);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(modelCx, modelCy, haloR, h.rotY + Math.PI, h.rotY + Math.PI * 1.55);
+  ctx.stroke();
+  ctx.restore();
+
+  // 3. Render true physically-lit 3D WebGL model (with full 360° yaw, pitch, roll, zoom & X-Ray shell)
+  const orbitSize = Math.min(width * 0.34, height * 0.5, 390) * t * h.zoom;
+  const bobY = Math.sin(timeMs * 0.0024) * 7 * t;
+  const holoCy = modelCy + bobY;
+  const orbitRx = orbitSize * 0.58;
+  const orbitRy = orbitSize * (0.14 + Math.abs(Math.sin(h.rotX)) * 0.16);
+
+  // Back half of 3D orbital telemetry ring (behind 3D component)
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(accent, 0.42 * alphaScale);
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.ellipse(modelCx, holoCy + orbitSize * 0.04, orbitRx, orbitRy, h.roll - 0.08, Math.PI, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  const holo3d = renderComponent3D(h.componentType, width, height, state, timeMs, accent, telemetry);
+
+  if (holo3d) {
+    ctx.save();
+    ctx.globalAlpha = alphaScale;
+    ctx.drawImage(holo3d.canvas, 0, 0, width, height);
+    ctx.restore();
+  } else {
+    ctx.save();
+    ctx.translate(modelCx, modelCy);
+    ctx.rotate(h.roll);
+    drawParts3D(
+      ctx,
+      data.parts,
+      h.rotY,
+      h.rotX,
+      0,
+      0,
+      modelScale,
+      timeMs,
+      telemetry.overrideColor,
+      alphaScale,
+      node?.sim?.fanAngle || 0
+    );
+    ctx.restore();
+  }
+
+  // Front half of 3D orbital telemetry ring (wrapping in front of the 3D component)
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(accent, 0.72 * alphaScale);
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.ellipse(modelCx, holoCy + orbitSize * 0.04, orbitRx, orbitRy, h.roll - 0.08, 0, Math.PI);
+  ctx.stroke();
+
+  ctx.setLineDash([6, 8]);
+  ctx.lineDashOffset = timeMs * 0.03;
+  ctx.strokeStyle = hexToRgba('#67e8f9', 0.45 * alphaScale);
+  ctx.beginPath();
+  ctx.ellipse(modelCx, holoCy - orbitSize * 0.05, orbitRx * 0.88, orbitRy * 0.82, h.roll + 0.06, 0, Math.PI);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // 4. Project 3D callouts via real Three.js camera matrix (or 2D projection fallback)
+  if (t > 0.35 && data.callouts.length > 0) {
+    const zoomFade = h.zoom > 1.95 ? 0.38 : 1;
+    const labelAlpha = Math.min(1, (t - 0.35) / 0.65) * zoomFade;
+    const leftItems = [];
+    const rightItems = [];
+    const cosR = Math.cos(h.roll);
+    const sinR = Math.sin(h.roll);
+    for (let i = 0; i < data.callouts.length; i++) {
+      const c = data.callouts[i];
+      let proj;
+      if (holo3d && holo3d.calloutAnchors && holo3d.calloutAnchors[i]) {
+        proj = holo3d.projectAnchor(holo3d.calloutAnchors[i]);
+      } else {
+        const raw = projectPoint(c.anchor[0], c.anchor[1], c.anchor[2], h.rotY, h.rotX, 0, 0, modelScale);
+        proj = {
+          x: modelCx + raw.x * cosR - raw.y * sinR,
+          y: modelCy + raw.x * sinR + raw.y * cosR,
+          z: raw.z,
+          scale: raw.scale,
+        };
+      }
+      const entry = { callout: c, proj, cardY: proj.y };
+      if (proj.x < modelCx) leftItems.push(entry);
+      else rightItems.push(entry);
+    }
+    // Balance if all points momentarily fall on one side during spin
+    if (leftItems.length === 0 && rightItems.length > 1) {
+      leftItems.push(rightItems.shift());
+    } else if (rightItems.length === 0 && leftItems.length > 1) {
+      rightItems.push(leftItems.shift());
+    }
+
+    const minY = Math.max(114, height * 0.18);
+    const maxY = Math.min(height - 210, height * 0.69);
+    resolveColumnLayout(leftItems, minY, maxY, 74);
+    resolveColumnLayout(rightItems, minY, maxY, 74);
+
+    const cardW = Math.min(254, Math.max(195, width * 0.2));
+    const cardH = 56;
+    const leftCardX = Math.max(38, modelCx - modelScale * 1.55 - cardW);
+    const rightCardX = Math.min(width - cardW - 38, modelCx + modelScale * 1.55);
+
+    const drawCalloutGroup = (items, isLeft) => {
+      const cardX = isLeft ? leftCardX : rightCardX;
+      for (const item of items) {
+        const edgeX = isLeft ? cardX + cardW : cardX;
+        const elbowX = isLeft ? edgeX + 22 : edgeX - 22;
+        const targetY = item.cardY + cardH * 0.5;
+
+        // Pulsing 3D anchor dot
+        const pulse = 3.2 + Math.sin(timeMs * 0.007) * 0.9;
+        ctx.fillStyle = hexToRgba('#ffffff', 0.92 * labelAlpha);
+        ctx.beginPath();
+        ctx.arc(item.proj.x, item.proj.y, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = hexToRgba(accent, 0.85 * labelAlpha);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(item.proj.x, item.proj.y, pulse + 3, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Angled leader line
+        ctx.strokeStyle = hexToRgba(accent, 0.72 * labelAlpha);
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(item.proj.x, item.proj.y);
+        ctx.lineTo(elbowX, targetY);
+        ctx.lineTo(edgeX, targetY);
+        ctx.stroke();
+
+        // Translucent callout card
+        drawRoundRect(ctx, cardX, item.cardY, cardW, cardH, 6);
+        ctx.fillStyle = `rgba(8, 19, 34, ${0.84 * labelAlpha})`;
+        ctx.fill();
+        ctx.strokeStyle = hexToRgba(accent, 0.55 * labelAlpha);
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+
+        ctx.fillStyle = hexToRgba(accent, 0.96 * labelAlpha);
+        ctx.font = '600 12px "SF Pro Display", "Avenir Next", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(item.callout.title, cardX + 11, item.cardY + 19, cardW - 20);
+
+        ctx.fillStyle = `rgba(218, 229, 240, ${0.86 * labelAlpha})`;
+        ctx.font = '400 10.5px "SF Pro Display", "Avenir Next", sans-serif';
+        // Simple 2-line wrap within cardW - 20
+        const words = item.callout.detail.split(' ');
+        let line1 = '';
+        let line2 = '';
+        for (const w of words) {
+          const test = line1 ? `${line1} ${w}` : w;
+          if (ctx.measureText(test).width <= cardW - 22 || !line1) {
+            line1 = test;
+          } else {
+            line2 = line2 ? `${line2} ${w}` : w;
+          }
+        }
+        ctx.fillText(line1, cardX + 11, item.cardY + 35, cardW - 22);
+        if (line2) {
+          ctx.fillText(line2, cardX + 11, item.cardY + 48, cardW - 22);
+        }
+      }
+    };
+
+    drawCalloutGroup(leftItems, true);
+    drawCalloutGroup(rightItems, false);
+  }
+
+  // 5. Top-left component header & live telemetry badge
+  const cat = CATEGORIES[def.category];
+  ctx.fillStyle = hexToRgba(cat?.color || accent, 0.95 * alphaScale);
+  ctx.font = '600 11px ui-monospace, Menlo, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(`${(cat?.label || 'COMPONENT').toUpperCase()}  //  HOLOGRAPHIC SCHEMATIC`, 42, 48);
+
+  ctx.fillStyle = `rgba(241, 245, 249, ${0.98 * alphaScale})`;
+  ctx.font = '700 28px "SF Pro Display", "Avenir Next", sans-serif';
+  ctx.fillText(def.name, 42, 80);
+
+  ctx.fillStyle = hexToRgba(accent, 0.9 * alphaScale);
+  ctx.font = '500 13px ui-monospace, Menlo, monospace';
+  ctx.fillText(data.subtitle, 42, 101);
+
+  // Live Iron Man telemetry strip
+  const yawDeg = ((Math.round((h.rotY * 180) / Math.PI) % 360) + 360) % 360;
+  const pitchDeg = Math.round((h.rotX * 180) / Math.PI);
+  const rollDeg = Math.round((h.roll * 180) / Math.PI);
+  const telemetryLine = `ZOOM ${Math.round(h.zoom * 100)}%  /  YAW ${yawDeg}°  /  PITCH ${pitchDeg >= 0 ? '+' : ''}${pitchDeg}°  /  ROLL ${rollDeg >= 0 ? '+' : ''}${rollDeg}°`;
+  ctx.fillStyle = `rgba(148, 163, 184, ${0.86 * alphaScale})`;
+  ctx.font = '500 11px ui-monospace, Menlo, monospace';
+  ctx.fillText(telemetryLine, 42, 120);
+
+  // Status badge next to header
+  const badgeText = telemetry.label;
+  ctx.font = '600 11px ui-monospace, Menlo, monospace';
+  const badgeW = Math.max(96, ctx.measureText(badgeText).width + 24);
+  const titleEnd = 42 + ctx.measureText(def.name).width * 2.25;
+  const badgeX = Math.min(width - 520, Math.max(270, titleEnd));
+  drawRoundRect(ctx, badgeX, 58, badgeW, 24, 5);
+  ctx.fillStyle = hexToRgba(telemetry.color, 0.16 * alphaScale);
+  ctx.fill();
+  ctx.strokeStyle = hexToRgba(telemetry.color, 0.72 * alphaScale);
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.fillStyle = hexToRgba(telemetry.color, 0.96 * alphaScale);
+  ctx.textAlign = 'center';
+  ctx.fillText(badgeText, badgeX + badgeW * 0.5, 74);
+
+  // 6. Top-right Zoom, Reset, Mode Toggle & Close Hologram buttons
+  const closeW = 148;
+  const closeH = 34;
+  const closeX = width - closeW - 40;
+  const closeY = 36;
+  h.closeBtnRect = { x: closeX, y: closeY, w: closeW, h: closeH };
+
+  const modeW = 128;
+  const modeH = 34;
+  const modeX = closeX - modeW - 10;
+  const modeY = closeY;
+  h.modeBtnRect = { x: modeX, y: modeY, w: modeW, h: modeH };
+
+  const zoomInW = 36;
+  const zoomInX = modeX - zoomInW - 10;
+  h.zoomInBtnRect = { x: zoomInX, y: closeY, w: zoomInW, h: closeH };
+
+  const resetW = 64;
+  const resetX = zoomInX - resetW - 6;
+  h.resetBtnRect = { x: resetX, y: closeY, w: resetW, h: closeH };
+
+  const zoomOutW = 36;
+  const zoomOutX = resetX - zoomOutW - 6;
+  h.zoomOutBtnRect = { x: zoomOutX, y: closeY, w: zoomOutW, h: closeH };
+
+  const drawHudBtn = (rect, label, hovered) => {
+    drawRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 6);
+    ctx.fillStyle = hovered ? hexToRgba(accent, 0.24 * alphaScale) : `rgba(15, 23, 42, ${0.85 * alphaScale})`;
+    ctx.fill();
+    ctx.strokeStyle = hovered ? hexToRgba('#67e8f9', 0.95 * alphaScale) : hexToRgba(accent, 0.55 * alphaScale);
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = hovered ? '#e0f2fe' : `rgba(226, 232, 240, ${0.95 * alphaScale})`;
+    ctx.font = '600 12px ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, rect.x + rect.w * 0.5, rect.y + 21);
+  };
+
+  drawHudBtn(h.zoomOutBtnRect, '−', h.zoomOutHovered);
+  drawHudBtn(h.resetBtnRect, `${Math.round(h.zoom * 100)}%`, h.resetHovered);
+  drawHudBtn(h.zoomInBtnRect, '+', h.zoomInHovered);
+  drawHudBtn(h.modeBtnRect, h.viewMode === 'wireframe' ? '3D Solid' : 'X-Ray', h.modeHovered);
+
+  drawRoundRect(ctx, closeX, closeY, closeW, closeH, 6);
+  ctx.fillStyle = h.closeHovered
+    ? `rgba(239, 68, 68, ${0.26 * alphaScale})`
+    : `rgba(15, 23, 42, ${0.85 * alphaScale})`;
+  ctx.fill();
+  ctx.strokeStyle = h.closeHovered
+    ? `rgba(248, 113, 113, ${0.95 * alphaScale})`
+    : hexToRgba(accent, 0.65 * alphaScale);
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  ctx.fillStyle = h.closeHovered ? '#fecaca' : `rgba(236, 238, 241, ${0.95 * alphaScale})`;
+  ctx.font = '600 12px ui-monospace, Menlo, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('Close Hologram [X]', closeX + closeW * 0.5, closeY + 21);
+
+  // 7. Bottom Engineering Briefing Panel (Specs + How It Works + Hint)
+  const panelW = Math.min(820, width - 84);
+  const panelH = 122;
+  const panelX = (width - panelW) * 0.5;
+  const panelY = height - panelH - 34;
+
+  drawRoundRect(ctx, panelX, panelY, panelW, panelH, 8);
+  ctx.fillStyle = `rgba(7, 17, 30, ${0.88 * alphaScale})`;
+  ctx.fill();
+  ctx.strokeStyle = hexToRgba(accent, 0.45 * alphaScale);
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // Specs chips along top row of bottom panel
+  let chipX = panelX + 16;
+  const chipY = panelY + 12;
+  ctx.font = '500 11px ui-monospace, Menlo, monospace';
+  for (const spec of data.specs) {
+    const cw = ctx.measureText(spec).width + 18;
+    if (chipX + cw > panelX + panelW - 16) break;
+    drawRoundRect(ctx, chipX, chipY, cw, 22, 4);
+    ctx.fillStyle = hexToRgba(accent, 0.12 * alphaScale);
+    ctx.fill();
+    ctx.strokeStyle = hexToRgba(accent, 0.35 * alphaScale);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = hexToRgba('#e0f2fe', 0.94 * alphaScale);
+    ctx.textAlign = 'left';
+    ctx.fillText(spec, chipX + 9, chipY + 15);
+    chipX += cw + 8;
+  }
+
+  ctx.fillStyle = hexToRgba(accent, 0.9 * alphaScale);
+  ctx.font = '600 10.5px ui-monospace, Menlo, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('HOW IT WORKS', panelX + 16, panelY + 54);
+
+  // Word-wrap howItWorks explanation across panelW - 32
+  ctx.fillStyle = `rgba(226, 232, 240, ${0.92 * alphaScale})`;
+  ctx.font = '400 13px "SF Pro Display", "Avenir Next", sans-serif';
+  const descWords = data.howItWorks.split(' ');
+  const descLines = [];
+  let currentLine = '';
+  for (const w of descWords) {
+    const candidate = currentLine ? `${currentLine} ${w}` : w;
+    if (ctx.measureText(candidate).width <= panelW - 34 || !currentLine) {
+      currentLine = candidate;
+    } else {
+      descLines.push(currentLine);
+      currentLine = w;
+    }
+  }
+  if (currentLine) descLines.push(currentLine);
+  for (let i = 0; i < Math.min(2, descLines.length); i++) {
+    ctx.fillText(descLines[i], panelX + 16, panelY + 73 + i * 18);
+  }
+
+  // Gesture controls footer inside panel
+  ctx.fillStyle = `rgba(148, 163, 184, ${0.85 * alphaScale})`;
+  ctx.font = '500 10.5px ui-monospace, Menlo, monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText(
+    'Drag: 360° rotate & tilt  /  2-Hand pinch: zoom & twist  /  Wheel: zoom  /  R: reset  /  ESC: close',
+    panelX + panelW - 16,
+    panelY + panelH - 11
+  );
+
+  // Two-hand Iron Man laser caliper overlay when both hands are visible inside hologram
+  const th = state.twoHand;
+  if (th.active && !h.closing) {
+    for (const hand of [th.handA, th.handB]) {
+      ctx.beginPath();
+      ctx.arc(hand.x, hand.y, hand.pinching ? 13 : 18, 0, Math.PI * 2);
+      ctx.strokeStyle = hand.pinching ? hexToRgba('#67e8f9', 0.94 * alphaScale) : 'rgba(148, 163, 184, 0.55)';
+      ctx.lineWidth = hand.pinching ? 2 : 1.2;
+      ctx.stroke();
+    }
+
+    if (th.bothPinching) {
+      const collapseWarn = h.targetZoom <= 0.56;
+      const caliperColor = collapseWarn ? '#f59e0b' : '#22d3ee';
+      ctx.setLineDash([6, 6]);
+      ctx.lineDashOffset = -timeMs * 0.05;
+      ctx.strokeStyle = hexToRgba(caliperColor, 0.85 * alphaScale);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(th.handA.x, th.handA.y);
+      ctx.lineTo(th.handB.x, th.handB.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const caliperR = 20 + Math.min(18, th.distance * 0.04);
+      ctx.beginPath();
+      ctx.arc(th.centerX, th.centerY, caliperR, 0, Math.PI * 2);
+      ctx.strokeStyle = hexToRgba(caliperColor, 0.65 * alphaScale);
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      const statusTxt = collapseWarn
+        ? 'PINCH IN TO COLLAPSE'
+        : `SCALE x${h.zoom.toFixed(2)}  /  ROLL ${rollDeg >= 0 ? '+' : ''}${rollDeg}°`;
+      ctx.fillStyle = caliperColor;
+      ctx.font = '600 10.5px ui-monospace, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(statusTxt, th.centerX, th.centerY - caliperR - 10);
+    }
+  }
+
+  ctx.restore();
+}
+
+export function drawTwoHandReticle(ctx, state, timeMs) {
+  const th = state.twoHand;
+  if (!th.active || state.hologram.active) return;
+
+  ctx.save();
+  const hands = [th.handA, th.handB];
+  for (const hand of hands) {
+    ctx.beginPath();
+    ctx.arc(hand.x, hand.y, hand.pinching ? 13 : 18, 0, Math.PI * 2);
+    ctx.strokeStyle = hand.pinching ? 'rgba(34, 211, 238, 0.92)' : 'rgba(148, 163, 184, 0.55)';
+    ctx.lineWidth = hand.pinching ? 2 : 1.2;
+    ctx.stroke();
+  }
+
+  // Always show connecting tether and central aiming circle whenever two hands are in view
+  ctx.setLineDash([6, 6]);
+  ctx.lineDashOffset = -timeMs * 0.05;
+  ctx.strokeStyle = th.bothPinching ? 'rgba(34, 211, 238, 0.85)' : 'rgba(34, 211, 238, 0.42)';
+  ctx.lineWidth = th.bothPinching ? 1.8 : 1.2;
+  ctx.beginPath();
+  ctx.moveTo(th.handA.x, th.handA.y);
+  ctx.lineTo(th.handB.x, th.handB.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const targetedNode = th.targetNodeId ? getNodeById(th.targetNodeId) : null;
+  const targetedDef = targetedNode ? COMPONENT_DEFS[targetedNode.type] : null;
+  const radius = th.bothPinching ? 24 + th.expandProgress * 18 : 24;
+
+  // Central aiming / expansion circle
+  ctx.beginPath();
+  ctx.arc(th.centerX, th.centerY, radius, 0, Math.PI * 2);
+  ctx.strokeStyle = th.bothPinching
+    ? 'rgba(34, 211, 238, 0.42)'
+    : targetedDef
+    ? 'rgba(34, 211, 238, 0.78)'
+    : 'rgba(148, 163, 184, 0.55)';
+  ctx.lineWidth = targetedDef ? 2 : 1.4;
+  ctx.stroke();
+
+  if (th.bothPinching && th.expandProgress > 0.04) {
+    ctx.beginPath();
+    ctx.arc(
+      th.centerX,
+      th.centerY,
+      radius,
+      -Math.PI / 2,
+      -Math.PI / 2 + Math.PI * 2 * th.expandProgress
+    );
+    ctx.strokeStyle = '#22d3ee';
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+  }
+
+  let label;
+  if (th.bothPinching) {
+    label = targetedDef
+      ? `SPREAD TO EXPAND ${targetedDef.shortName.toUpperCase()}`
+      : 'MOVE CIRCLE OVER COMPONENT';
+  } else {
+    label = targetedDef ? `PINCH BOTH & SPREAD (${targetedDef.shortName})` : 'AIM CIRCLE ON COMPONENT';
+  }
+
+  ctx.fillStyle = th.bothPinching || targetedDef ? '#22d3ee' : '#94a3b8';
+  ctx.font = '600 10.5px ui-monospace, Menlo, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, th.centerX, th.centerY - radius - 10);
+
+  if (targetedNode && targetedDef) {
+    const sx = targetedNode.x * state.camera.zoom + state.camera.panX;
+    const sy = targetedNode.y * state.camera.zoom + state.camera.panY;
+    const bw = (targetedDef.w + 26) * state.camera.zoom;
+    const bh = (targetedDef.h + 26) * state.camera.zoom;
+    const bracketColor = th.bothPinching ? 'rgba(34, 211, 238, 0.95)' : 'rgba(34, 211, 238, 0.62)';
+    drawCornerBrackets(ctx, sx - bw * 0.5, sy - bh * 0.5, bw, bh, 14, bracketColor, 2.2);
+  }
+
+  ctx.restore();
+}

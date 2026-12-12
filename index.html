@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AR Circuit &amp; Network Lab</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <video id="webcam" autoplay playsinline muted></video>
+    <canvas id="lab-canvas"></canvas>
+
+    <header id="hud-top">
+      <div class="hud-brand">
+        <h1>AR Circuit Lab</h1>
+        <span class="brand-tag">Bench v1</span>
+      </div>
+
+      <div class="hud-controls">
+        <div class="segmented-control" role="group" aria-label="View Mode">
+          <button id="btn-mode-workbench" class="hud-btn active" type="button">
+            Workbench
+          </button>
+          <button id="btn-mode-ar" class="hud-btn" type="button">
+            Mirror AR
+          </button>
+        </div>
+
+        <label class="select-wrap" for="preset-select">
+          <span class="sr-only">Preset Demos</span>
+          <select id="preset-select" class="hud-select">
+            <option value="">Preset demos…</option>
+            <optgroup label="Working demos">
+              <option value="smart-fan">1. Smart Fan Circuit</option>
+              <option value="protected-led">2. Protected LED</option>
+              <option value="mini-lan">3. Mini Office LAN</option>
+              <option value="motion-alarm">4. Motion-Triggered Alarm</option>
+              <option value="solar-fan">5. Solar-Powered Fan</option>
+              <option value="pi-iot">6. Smart Pi IoT Station</option>
+              <option value="and-lock">7. Two-Key AND Lock</option>
+              <option value="transistor-switch">8. Transistor Fan Switch</option>
+            </optgroup>
+            <optgroup label="Failure demos">
+              <option value="blown-led">9. Blown LED (No Resistor)</option>
+              <option value="battery-short">10. Battery Short Overload</option>
+              <option value="broadcast-storm">11. Network Broadcast Storm</option>
+              <option value="reverse-led">12. Reverse Polarity LED</option>
+              <option value="motor-overload">13. Motor Overvoltage (18V)</option>
+              <option value="router-switch-loop">14. Dual-Link LAN Loop</option>
+            </optgroup>
+          </select>
+        </label>
+
+        <div class="segmented-control zoom-control" role="group" aria-label="Zoom">
+          <button id="btn-zoom-out" class="hud-btn zoom-btn" type="button" title="Zoom out (-)">
+            −
+          </button>
+          <button id="btn-zoom-reset" class="hud-btn zoom-readout" type="button" title="Reset zoom (0)">
+            100%
+          </button>
+          <button id="btn-zoom-in" class="hud-btn zoom-btn" type="button" title="Zoom in (+)">
+            +
+          </button>
+        </div>
+
+        <button id="btn-clear" class="hud-btn danger" type="button">
+          Clear board
+        </button>
+
+        <button id="btn-gestures" class="hud-btn active" type="button" title="Toggle hand gesture detection">
+          Gestures on
+        </button>
+
+        <button id="btn-guide" class="hud-btn active" type="button" title="Toggle guided missions">
+          Guide
+        </button>
+
+        <button id="btn-mute" class="hud-btn icon-btn" type="button" title="Toggle audio">
+          Audio on
+        </button>
+
+        <div id="status-badge" class="status-badge">
+          <span id="status-dot" class="status-dot"></span>
+          <span id="status-text">Initializing…</span>
+          <span class="status-sep">/</span>
+          <span id="fps-text">60 fps</span>
+        </div>
+      </div>
+    </header>
+
+    <aside id="guide-panel" class="guide-panel" aria-label="Guided challenges">
+      <div class="guide-head">
+        <div class="guide-head-left">
+          <span id="guide-counter" class="guide-counter">1 / 5</span>
+          <span id="guide-status" class="guide-status">Active</span>
+        </div>
+        <button id="guide-hide" class="guide-hide" type="button" title="Hide guide">Hide</button>
+      </div>
+      <h2 id="guide-title" class="guide-title">Light a protected LED</h2>
+      <p id="guide-desc" class="guide-desc"></p>
+      <div id="guide-tip-box" class="guide-tip-box hidden">
+        <span class="guide-tip-label">Try this</span>
+        <p id="guide-tip-text" class="guide-tip-text"></p>
+      </div>
+      <div class="guide-actions">
+        <button id="guide-prev" class="guide-btn" type="button">Prev</button>
+        <button id="guide-load" class="guide-btn accent" type="button">Load setup</button>
+        <button id="guide-next" class="guide-btn" type="button">Next</button>
+      </div>
+    </aside>
+
+    <div id="alert-banner" class="alert-banner hidden" role="alert">
+      <span id="alert-icon" class="alert-icon">!</span>
+      <span id="alert-message"></span>
+      <button id="btn-cut-faults" class="alert-cut-btn" type="button">Cut fault wires</button>
+    </div>
+
+    <div id="gesture-hint" class="gesture-hint">
+      <span>Open hand aims</span>
+      <span class="hint-sep">/</span>
+      <span>Close fist to grab &amp; drag</span>
+      <span class="hint-sep">/</span>
+      <span>Two-hand pinch out inspects hologram</span>
+    </div>
+
+    <div id="loading-overlay" class="loading-overlay">
+      <div class="loading-card">
+        <div class="spinner"></div>
+        <h2>AR Circuit &amp; Network Lab</h2>
+        <p id="loading-status">Starting webcam &amp; loading HandLandmarker…</p>
+        <div class="loading-actions">
+          <button id="btn-mouse-only" class="primary-btn" type="button">
+            Continue with mouse only
+          </button>
+        </div>
+        <p class="loading-sub">
+          Keep hand open to aim, close fist to grab &amp; drag (release to drop or snap wires), and hover ▲/▼ to scroll.
+        </p>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#07162b" />
+      <stop offset="65%" stop-color="#01050a" />
+      <stop offset="100%" stop-color="#000000" />
+    </radialGradient>
+    <linearGradient id="topFace" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2c3749" />
+      <stop offset="50%" stop-color="#18202b" />
+      <stop offset="100%" stop-color="#0d1219" />
+    </linearGradient>
+    <linearGradient id="sideLeft" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1c2534" />
+      <stop offset="100%" stop-color="#090d14" />
+    </linearGradient>
+    <linearGradient id="sideRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#121924" />
+      <stop offset="100%" stop-color="#06080d" />
+    </linearGradient>
+    <linearGradient id="pinMetal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f8fafc" />
+      <stop offset="45%" stop-color="#94a3b8" />
+      <stop offset="75%" stop-color="#475569" />
+      <stop offset="100%" stop-color="#cbd5e1" />
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="4" result="b" />
+      <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="#000000" />
+  <circle cx="512" cy="512" r="360" fill="url(#bg)" opacity="0.65" />
+
+  <g stroke="#334155" stroke-width="1.2">
+    <path d="M270,415 L245,382 L240,420 L254,428 L259,398 L280,424 Z" fill="url(#pinMetal)" />
+    <path d="M322,389 L297,356 L292,394 L306,402 L311,372 L332,398 Z" fill="url(#pinMetal)" />
+    <path d="M374,363 L349,330 L344,368 L358,376 L363,346 L384,372 Z" fill="url(#pinMetal)" />
+    <path d="M426,337 L401,304 L396,342 L410,350 L415,320 L436,346 Z" fill="url(#pinMetal)" />
+    <path d="M478,311 L453,278 L448,316 L462,324 L467,294 L488,320 Z" fill="url(#pinMetal)" />
+    <path d="M530,285 L505,252 L500,290 L514,298 L519,268 L540,294 Z" fill="url(#pinMetal)" />
+    <path d="M582,259 L557,226 L552,264 L566,272 L571,242 L592,268 Z" fill="url(#pinMetal)" />
+  </g>
+
+  <polygon points="236,465 628,269 788,351 396,547" fill="url(#topFace)" stroke="#60a5fa" stroke-width="2.2" />
+  <polygon points="236,465 396,547 396,622 236,540" fill="url(#sideLeft)" stroke="#60a5fa" stroke-opacity="0.45" stroke-width="1.5" />
+  <polygon points="396,547 788,351 788,426 396,622" fill="url(#sideRight)" stroke="#22d3ee" stroke-opacity="0.55" stroke-width="1.5" />
+  <polyline points="238,465 628,270 786,351" fill="none" stroke="#93c5fd" stroke-width="2.4" filter="url(#glow)" opacity="0.85" />
+
+  <ellipse cx="316" cy="506" rx="22" ry="13" fill="#0b1216" stroke="#60a5fa" stroke-width="1.4" transform="rotate(-26.5 316 506)" />
+  <ellipse cx="348" cy="466" rx="9" ry="5.5" fill="#60a5fa" opacity="0.9" />
+
+  <g transform="translate(500,415) rotate(-26.5) skewX(30)" fill="#cbd5e1" font-family="ui-monospace,Menlo,monospace" text-anchor="middle">
+    <text x="0" y="-12" font-size="24" font-weight="700" letter-spacing="3">74HC86N</text>
+    <text x="0" y="18" font-size="16" fill="#60a5fa" letter-spacing="2">QUAD 2-IN XOR GATE</text>
+  </g>
+
+  <g stroke="#475569" stroke-width="1.2">
+    <path d="M416,580 L432,590 L430,664 L414,672 L416,600 L402,590 Z" fill="url(#pinMetal)" />
+    <path d="M468,554 L484,564 L482,638 L466,646 L468,574 L454,564 Z" fill="url(#pinMetal)" />
+    <path d="M520,528 L536,538 L534,612 L518,620 L520,548 L506,538 Z" fill="url(#pinMetal)" />
+    <path d="M572,502 L588,512 L586,586 L570,594 L572,522 L558,512 Z" fill="url(#pinMetal)" />
+    <path d="M624,476 L640,486 L638,560 L622,568 L624,496 L610,486 Z" fill="url(#pinMetal)" />
+    <path d="M676,450 L692,460 L690,534 L674,542 L676,470 L662,460 Z" fill="url(#pinMetal)" />
+    <path d="M728,424 L744,434 L742,508 L726,516 L728,444 L714,434 Z" fill="url(#pinMetal)" />
+  </g>
+</svg>

@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <radialGradient id="fanGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.85" />
+      <stop offset="60%" stop-color="#0ea5e9" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="towerMetal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#27313f" />
+      <stop offset="55%" stop-color="#141922" />
+      <stop offset="100%" stop-color="#090c11" />
+    </linearGradient>
+    <linearGradient id="glassSide" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#152334" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#070c14" stop-opacity="0.92" />
+    </linearGradient>
+    <linearGradient id="screenGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b2840" />
+      <stop offset="50%" stop-color="#061626" />
+      <stop offset="100%" stop-color="#020812" />
+    </linearGradient>
+    <linearGradient id="standMetal" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#475569" />
+      <stop offset="50%" stop-color="#cbd5e1" />
+      <stop offset="100%" stop-color="#334155" />
+    </linearGradient>
+    <filter id="glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="5" result="b" />
+      <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="#000000" />
+
+  <!-- Workstation PC Tower (left, 3/4 isometric) -->
+  <polygon points="185,320 355,245 480,305 310,380" fill="url(#towerMetal)" stroke="#22d3ee" stroke-width="1.6" />
+  <polygon points="185,320 310,380 310,730 185,665" fill="#10151d" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1.6" />
+  <polygon points="310,380 480,305 480,655 310,730" fill="url(#glassSide)" stroke="#22d3ee" stroke-width="1.8" />
+
+  <!-- Front Intake Fans -->
+  <ellipse cx="248" cy="445" rx="34" ry="44" fill="url(#fanGlow)" stroke="#22d3ee" stroke-width="2" />
+  <ellipse cx="248" cy="560" rx="34" ry="44" fill="url(#fanGlow)" stroke="#22d3ee" stroke-width="2" />
+
+  <!-- Internal Motherboard, GPU, & Cyan Cooling Loop inside Glass Panel -->
+  <polygon points="335,395 458,342 458,615 335,668" fill="#08101a" stroke="#1e293b" stroke-width="1.5" />
+  <polygon points="350,485 452,440 452,475 350,520" fill="#1e293b" stroke="#38d9a9" stroke-width="1.6" />
+  <ellipse cx="388" cy="430" rx="22" ry="26" fill="url(#fanGlow)" stroke="#67e8f9" stroke-width="1.8" />
+  <line x1="352" y1="504" x2="448" y2="462" stroke="#22d3ee" stroke-width="3" filter="url(#glow)" />
+
+  <!-- Frameless Display Monitor (right) -->
+  <polygon points="622,630 708,595 752,618 666,655" fill="url(#standMetal)" stroke="#38bdf8" stroke-width="1.2" />
+  <polygon points="668,555 702,540 702,616 668,632" fill="url(#standMetal)" />
+  <polygon points="512,350 854,225 866,232 866,542 524,668 512,660" fill="#161d28" stroke="#60a5fa" stroke-width="1.8" />
+  <polygon points="528,362 854,242 854,528 528,648" fill="url(#screenGrad)" stroke="#22d3ee" stroke-width="1.8" />
+
+  <!-- Live Telemetry Waveform on Monitor -->
+  <polyline points="552,515 595,488 632,502 680,430 730,452 782,368 830,382" fill="none" stroke="#22d3ee" stroke-width="3.2" filter="url(#glow)" />
+  <polyline points="552,560 618,538 665,546 720,498 780,508 830,475" fill="none" stroke="#38d9a9" stroke-width="2" opacity="0.85" />
+  <polygon points="552,400 660,360 660,384 552,424" fill="#22d3ee" fill-opacity="0.22" stroke="#22d3ee" stroke-width="1" />
+</svg>
