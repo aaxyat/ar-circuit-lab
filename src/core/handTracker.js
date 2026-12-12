@@ -1,4 +1,5 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+import { CAMERA_RES_MAP } from '../config/settings.js';
 
 /**
  * MediaPipe HandLandmarker asset configuration (100% local offline assets).
@@ -7,17 +8,17 @@ export const MEDIAPIPE_CONFIG = {
   wasmRoot: '/mediapipe/wasm',
   modelAssetPath: '/mediapipe/models/hand_landmarker.task',
   numHands: 2,
-  minHandDetectionConfidence: 0.50,
-  minHandPresenceConfidence: 0.45,
-  minTrackingConfidence: 0.42,
+  minHandDetectionConfidence: 0.42,
+  minHandPresenceConfidence: 0.40,
+  minTrackingConfidence: 0.38,
 };
 
 // Active-zone overscan margins so the inner 72% x 76% of camera frame maps to 100% of screen edges
 const EDGE_MARGIN_X = 0.14;
 const EDGE_MARGIN_Y = 0.12;
 const HAND_LOSS_GRACE_MS = 220;
-const TWO_HAND_LOSS_GRACE_MS = 260;
-const BOTH_PINCH_RELEASE_GRACE_MS = 220;
+const TWO_HAND_LOSS_GRACE_MS = 420;
+const BOTH_PINCH_RELEASE_GRACE_MS = 420;
 const MIN_DETECT_INTERVAL_MS = 33;
 
 const MIN_ALPHA = 0.14;
@@ -69,9 +70,9 @@ export function isHandPinchingOrGrabbing(lm, wasPinching = false) {
   const pinchRatio = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / palmSize;
   const pose = classifyHandPose(lm);
   if (wasPinching) {
-    return !(pinchRatio > 0.85 && pose.fistRelease);
+    return !(pinchRatio > 0.88 && pose.fistRelease);
   }
-  return pinchRatio < 0.62 || pose.fistEngage || pose.curledCount >= 2;
+  return pinchRatio < 0.68 || pose.fistEngage || pose.curledCount >= 2;
 }
 
 export function normalizeAngleDelta(delta) {
@@ -81,18 +82,35 @@ export function normalizeAngleDelta(delta) {
   return d;
 }
 
-export function evaluateTwoHandPinch(prevState, handA, handB) {
+export function evaluateTwoHandPinch(prevState, handA, handB, options = {}) {
+  const allowOpenSpread = Boolean(options.allowOpenSpread);
+  const allowOpenCollapse = Boolean(options.allowOpenCollapse);
   const centerX = (handA.x + handB.x) * 0.5;
   const centerY = (handA.y + handB.y) * 0.5;
   const dist = Math.hypot(handB.x - handA.x, handB.y - handA.y);
   const angle = Math.atan2(handB.y - handA.y, handB.x - handA.x);
 
   if (handA.pinching && handB.pinching) {
-    const startDistance = prevState?.bothPinching ? prevState.startDistance : dist;
     let triggered = prevState?.bothPinching ? Boolean(prevState.triggered) : false;
-    const expandDelta = dist - startDistance;
-    const expandProgress = Math.max(0, Math.min(1, expandDelta / 72));
-    const pinchInProgress = Math.max(0, Math.min(1, -expandDelta / 90));
+    const minDistance = prevState?.bothPinching
+      ? triggered
+        ? prevState.minDistance
+        : Math.min(prevState.minDistance, dist)
+      : prevState?.openSpreadActive
+      ? Math.min(prevState.openStartDistance, dist)
+      : dist;
+    const maxDistance = prevState?.bothPinching
+      ? triggered
+        ? prevState.maxDistance
+        : Math.max(prevState.maxDistance, dist)
+      : prevState?.openCollapseActive
+      ? Math.max(prevState.openMaxDistance, dist)
+      : dist;
+
+    const expandDelta = dist - minDistance;
+    const collapseDelta = maxDistance - dist;
+    const expandProgress = Math.max(0, Math.min(1, expandDelta / 48));
+    const pinchInProgress = Math.max(0, Math.min(1, collapseDelta / 68));
 
     let scaleRatio = 1;
     let deltaAngle = 0;
@@ -101,10 +119,12 @@ export function evaluateTwoHandPinch(prevState, handA, handB) {
 
     if (prevState?.bothPinching) {
       const prevDist = prevState.distance ?? dist;
-      const rawScale = prevDist > 20 ? dist / prevDist : 1;
-      scaleRatio = Math.max(0.84, Math.min(1.2, rawScale));
+      if (prevDist > 45 && Math.abs(dist - prevDist) >= 2.5) {
+        const rawScale = dist / prevDist;
+        scaleRatio = Math.max(0.86, Math.min(1.18, rawScale));
+      }
       const rawAngleDiff = normalizeAngleDelta(angle - (prevState.angle ?? angle));
-      deltaAngle = Math.max(-0.22, Math.min(0.22, rawAngleDiff));
+      deltaAngle = Math.abs(rawAngleDiff) < 0.022 ? 0 : Math.max(-0.2, Math.min(0.2, rawAngleDiff));
       deltaCenterX = Math.max(-45, Math.min(45, centerX - (prevState.centerX ?? centerX)));
       deltaCenterY = Math.max(-45, Math.min(45, centerY - (prevState.centerY ?? centerY)));
     }
@@ -113,12 +133,12 @@ export function evaluateTwoHandPinch(prevState, handA, handB) {
     let justPinchedIn = false;
 
     if (!triggered) {
-      if (expandDelta >= 72 || (startDistance > 25 && dist / startDistance >= 1.32 && expandDelta >= 44)) {
+      if (expandDelta >= 48 || (minDistance > 20 && dist / minDistance >= 1.24 && expandDelta >= 32)) {
         justPinchedOut = true;
         triggered = true;
       } else if (
-        expandDelta <= -90 ||
-        (startDistance > 60 && dist / startDistance <= 0.66 && expandDelta <= -50)
+        collapseDelta >= 68 ||
+        (maxDistance > 110 && dist / maxDistance <= 0.68 && collapseDelta >= 44)
       ) {
         justPinchedIn = true;
         triggered = true;
@@ -127,11 +147,18 @@ export function evaluateTwoHandPinch(prevState, handA, handB) {
 
     return {
       bothPinching: true,
+      openSpreadActive: false,
+      openStartDistance: minDistance,
+      openCollapseActive: false,
+      openMaxDistance: maxDistance,
+      minDistance,
+      maxDistance,
       centerX,
       centerY,
       distance: dist,
-      startDistance,
+      startDistance: minDistance,
       expandDelta,
+      collapseDelta,
       expandProgress,
       pinchInProgress,
       angle,
@@ -145,23 +172,84 @@ export function evaluateTwoHandPinch(prevState, handA, handB) {
     };
   }
 
+  let openSpreadActive = false;
+  let openStartDistance = dist;
+  let openCollapseActive = false;
+  let openMaxDistance = dist;
+  let expandDelta = 0;
+  let collapseDelta = 0;
+  let expandProgress = 0;
+  let pinchInProgress = 0;
+  let triggered = false;
+  let justPinchedOut = false;
+  let justPinchedIn = false;
+
+  if (allowOpenSpread) {
+    if (prevState?.openSpreadActive) {
+      triggered = Boolean(prevState.triggered);
+      openStartDistance = triggered
+        ? prevState.openStartDistance
+        : Math.min(prevState.openStartDistance, dist);
+      openSpreadActive = openStartDistance <= 280;
+    } else if (dist <= 280) {
+      openStartDistance = dist;
+      openSpreadActive = true;
+    }
+
+    if (openSpreadActive) {
+      expandDelta = dist - openStartDistance;
+      expandProgress = Math.max(0, Math.min(1, expandDelta / 72));
+      if (!triggered && expandDelta >= 72 && openStartDistance > 15 && dist / openStartDistance >= 1.32) {
+        justPinchedOut = true;
+        triggered = true;
+      }
+    }
+  } else if (allowOpenCollapse) {
+    if (prevState?.openCollapseActive) {
+      triggered = Boolean(prevState.triggered);
+      openMaxDistance = triggered
+        ? prevState.openMaxDistance
+        : Math.max(prevState.openMaxDistance, dist);
+      openCollapseActive = openMaxDistance >= 220;
+    } else if (dist >= 220) {
+      openMaxDistance = dist;
+      openCollapseActive = true;
+    }
+
+    if (openCollapseActive) {
+      collapseDelta = openMaxDistance - dist;
+      pinchInProgress = Math.max(0, Math.min(1, collapseDelta / 95));
+      if (!triggered && collapseDelta >= 95 && openMaxDistance >= 220 && dist / openMaxDistance <= 0.64) {
+        justPinchedIn = true;
+        triggered = true;
+      }
+    }
+  }
+
   return {
     bothPinching: false,
+    openSpreadActive,
+    openStartDistance,
+    openCollapseActive,
+    openMaxDistance,
+    minDistance: dist,
+    maxDistance: dist,
     centerX,
     centerY,
     distance: dist,
     startDistance: dist,
-    expandDelta: 0,
-    expandProgress: 0,
-    pinchInProgress: 0,
+    expandDelta,
+    collapseDelta,
+    expandProgress,
+    pinchInProgress,
     angle,
     deltaAngle: 0,
     scaleRatio: 1,
     deltaCenterX: 0,
     deltaCenterY: 0,
-    triggered: false,
-    justPinchedOut: false,
-    justPinchedIn: false,
+    triggered,
+    justPinchedOut,
+    justPinchedIn,
   };
 }
 
@@ -175,7 +263,15 @@ export class HandTracker {
     this.onUserGesture = options.onUserGesture || (() => {});
 
     this.landmarker = null;
+    this.worker = null;
+    this.workerReady = false;
+    this.workerBusy = false;
+    this.bitmapInFlight = false;
+    this.pendingLandmarks = null;
+    this.hasNewLandmarks = false;
+
     this.stream = null;
+    this._camSwitchSeq = 0;
     this.lastVideoTime = -1;
     this.lastDetectMs = -Infinity;
     this.lastHandSeenMs = -Infinity;
@@ -198,15 +294,7 @@ export class HandTracker {
     this.wheelDeltaY = 0;
     this.prevGrabbing = false;
 
-    this.twoHandInternal = {
-      bothPinching: false,
-      startDistance: 0,
-      distance: 0,
-      angle: 0,
-      centerX: 0,
-      centerY: 0,
-      triggered: false,
-    };
+    this.twoHandInternal = this._emptyTwoHandInternal();
     this.lastTwoHandsSeenMs = -Infinity;
     this.lastBothPinchMs = -Infinity;
     this.twoHandLeftPinching = false;
@@ -215,6 +303,32 @@ export class HandTracker {
     this.smoothTwoB = null;
 
     this._bindMouseListeners();
+  }
+
+  _emptyTwoHandInternal() {
+    return {
+      bothPinching: false,
+      openSpreadActive: false,
+      openStartDistance: 0,
+      openCollapseActive: false,
+      openMaxDistance: 0,
+      minDistance: 0,
+      maxDistance: 0,
+      startDistance: 0,
+      distance: 0,
+      angle: 0,
+      centerX: 0,
+      centerY: 0,
+      triggered: false,
+    };
+  }
+
+  _resetTwoHandInternal() {
+    this.twoHandInternal = this._emptyTwoHandInternal();
+    this.twoHandLeftPinching = false;
+    this.twoHandRightPinching = false;
+    this.smoothTwoA = null;
+    this.smoothTwoB = null;
   }
 
   _bindMouseListeners() {
@@ -256,16 +370,35 @@ export class HandTracker {
       throw new Error('Webcam API unavailable in this browser.');
     }
 
+    const resKey = this.state.settings?.cameraRes || '720p';
+    const res = CAMERA_RES_MAP[resKey] || CAMERA_RES_MAP['720p'];
+
     if (!this.stream) {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          width: { ideal: 640 },
-          height: { ideal: 480 },
-          frameRate: { ideal: 30, max: 30 },
-          facingMode: 'user',
-        },
-        audio: false,
-      });
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: res.width },
+            height: { ideal: res.height },
+            frameRate: { ideal: 30 },
+            facingMode: 'user',
+          },
+          audio: false,
+        });
+      } catch (constraintErr) {
+        if (res.width !== 1280) {
+          this.stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+              frameRate: { ideal: 30 },
+              facingMode: 'user',
+            },
+            audio: false,
+          });
+        } else {
+          throw constraintErr;
+        }
+      }
     }
 
     this.videoEl.srcObject = this.stream;
@@ -278,8 +411,116 @@ export class HandTracker {
     this.state.tracker.cameraActive = true;
   }
 
+  async applyCameraResolution() {
+    if (!this.state.tracker.cameraActive && !this.stream) return;
+    const seq = ++this._camSwitchSeq;
+    const resKey = this.state.settings?.cameraRes || '720p';
+    const res = CAMERA_RES_MAP[resKey] || CAMERA_RES_MAP['720p'];
+
+    const track = this.stream?.getVideoTracks?.()[0];
+    if (track && typeof track.applyConstraints === 'function') {
+      try {
+        await track.applyConstraints({
+          width: { ideal: res.width },
+          height: { ideal: res.height },
+          frameRate: { ideal: 30 },
+        });
+        if (seq !== this._camSwitchSeq) return;
+        return;
+      } catch {
+        if (seq !== this._camSwitchSeq) return;
+      }
+    }
+
+    this._stopCamera();
+    try {
+      await this._startCamera();
+      if (seq !== this._camSwitchSeq) {
+        return;
+      }
+    } catch (err) {
+      if (seq === this._camSwitchSeq) {
+        console.warn('Unable to switch camera resolution:', err);
+      }
+    }
+  }
+
+  async _initWorker() {
+    if (typeof Worker === 'undefined' || typeof createImageBitmap !== 'function') {
+      return false;
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(ok);
+      };
+      const timer = setTimeout(() => {
+        if (!settled && this.worker) {
+          this.worker.terminate();
+          this.worker = null;
+        }
+        done(false);
+      }, 6000);
+
+      try {
+        const w = new Worker('/mediapipe/handWorker.js');
+        w.onmessage = (event) => {
+          const msg = event.data;
+          if (!msg) return;
+          if (msg.type === 'ready') {
+            this.workerReady = true;
+            done(true);
+          } else if (msg.type === 'error') {
+            w.terminate();
+            this.worker = null;
+            done(false);
+          } else if (msg.type === 'result') {
+            this.workerBusy = false;
+            this.pendingLandmarks = msg.landmarks || [];
+            this.hasNewLandmarks = true;
+          }
+        };
+        w.onerror = () => {
+          w.terminate();
+          this.worker = null;
+          done(false);
+        };
+        this.worker = w;
+        w.postMessage({ type: 'init', config: MEDIAPIPE_CONFIG });
+      } catch (err) {
+        done(false);
+      }
+    });
+  }
+
+  _dispatchWorkerFrame(nowMs) {
+    if (!this.workerReady || !this.worker || this.workerBusy || this.bitmapInFlight) return;
+    const resizeWidth = this.state.settings?.trackingInputWidth || 320;
+    const resizeHeight = Math.round((resizeWidth * 9) / 16);
+    this.bitmapInFlight = true;
+    createImageBitmap(this.videoEl, { resizeWidth, resizeHeight })
+      .then((bitmap) => {
+        this.bitmapInFlight = false;
+        if (!this.workerReady || !this.worker || this.workerBusy) {
+          if (typeof bitmap.close === 'function') bitmap.close();
+          return;
+        }
+        this.workerBusy = true;
+        this.worker.postMessage({ type: 'frame', bitmap, timestampMs: nowMs }, [bitmap]);
+      })
+      .catch(() => {
+        this.bitmapInFlight = false;
+      });
+  }
+
   async _loadLandmarker() {
-    if (this.landmarker) return;
+    if (this.workerReady || this.landmarker) return;
+    const workerOk = await this._initWorker();
+    if (workerOk) return;
+
     const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_CONFIG.wasmRoot);
     try {
       this.landmarker = await HandLandmarker.createFromOptions(vision, {
@@ -330,9 +571,10 @@ export class HandTracker {
         return;
       }
 
+      const hasTracker = this.workerReady || this.landmarker;
       this.state.tracker.ready = true;
-      this.state.tracker.statusText = this.landmarker ? 'Camera ready' : 'AR video (mouse)';
-      this.onStatusChange(this.landmarker ? 'Hand tracking ready' : 'AR camera ready');
+      this.state.tracker.statusText = hasTracker ? 'Camera ready' : 'AR video (mouse)';
+      this.onStatusChange(hasTracker ? 'Hand tracking ready' : 'AR camera ready');
       this.onReady({ mode: 'hand' });
     } catch (err) {
       console.warn('Hand tracking fallback to mouse:', err);
@@ -345,12 +587,13 @@ export class HandTracker {
       this.state.tracker.mouseOnly = false;
       document.body.classList.remove('mouse-mode');
       await this._startCamera();
-      if (!this.landmarker) {
+      if (!this.workerReady && !this.landmarker) {
         await this._loadLandmarker().catch((err) => {
           console.warn('HandLandmarker failed to load on AR toggle:', err);
         });
       }
-      this.state.tracker.statusText = this.landmarker ? 'Camera ready' : 'AR video (mouse)';
+      this.state.tracker.statusText =
+        this.workerReady || this.landmarker ? 'Camera ready' : 'AR video (mouse)';
       return true;
     } catch (err) {
       console.warn('Unable to start AR camera:', err);
@@ -390,6 +633,12 @@ export class HandTracker {
   update(nowMs) {
     const cursor = this.state.cursor;
     const twoHand = this.state.twoHand;
+    const settings = this.state.settings;
+    const twoHandEnabled = settings?.twoHandEnabled !== false;
+    const detectIntervalMs = Math.round(1000 / Math.max(10, settings?.trackingRateHz || 30));
+    const smoothNorm = settings?.handSmoothing ?? 0.5;
+    const minAlpha = 0.26 - smoothNorm * 0.19;
+    const maxAlpha = 0.65 - smoothNorm * 0.39;
     let handDetected = false;
     let twoHandActiveNow = false;
     let twoHandEval = null;
@@ -398,20 +647,34 @@ export class HandTracker {
     if (
       this.state.tracker.gesturesEnabled &&
       !this.state.tracker.mouseOnly &&
-      this.landmarker &&
+      (this.workerReady || this.landmarker) &&
       this.state.tracker.cameraActive &&
       this.videoEl.readyState >= 2
     ) {
       const videoTime = this.videoEl.currentTime;
-      if (videoTime !== this.lastVideoTime && nowMs - this.lastDetectMs >= MIN_DETECT_INTERVAL_MS) {
+
+      if (this.workerReady) {
+        if (videoTime !== this.lastVideoTime && nowMs - this.lastDetectMs >= detectIntervalMs) {
+          this.lastVideoTime = videoTime;
+          this.lastDetectMs = nowMs;
+          this._dispatchWorkerFrame(nowMs);
+        }
+      } else if (videoTime !== this.lastVideoTime && nowMs - this.lastDetectMs >= detectIntervalMs) {
         this.lastVideoTime = videoTime;
         this.lastDetectMs = nowMs;
         const result = this.landmarker.detectForVideo(this.videoEl, nowMs);
-        if (result.landmarks && result.landmarks.length > 0) {
+        this.pendingLandmarks = result?.landmarks || [];
+        this.hasNewLandmarks = true;
+      }
+
+      if (this.hasNewLandmarks) {
+        this.hasNewLandmarks = false;
+        const landmarks = this.pendingLandmarks;
+        if (landmarks && landmarks.length > 0) {
           handDetected = true;
           this.lastHandSeenMs = nowMs;
 
-          const allHands = result.landmarks.map((handLm) => {
+          const allHands = landmarks.map((handLm) => {
             const palmNormX = (handLm[0].x + handLm[5].x + handLm[9].x + handLm[17].x) * 0.25;
             const palmNormY = (handLm[0].y + handLm[5].y + handLm[9].y + handLm[17].y) * 0.25;
             const mirroredX = 1 - palmNormX;
@@ -440,7 +703,9 @@ export class HandTracker {
             } else {
               primaryIdx = allHands[1].palmSpan > allHands[0].palmSpan ? 1 : 0;
             }
+          }
 
+          if (twoHandEnabled && allHands.length >= 2) {
             // Consistent left-to-right ordering so handA/handB never swap mid-gesture
             const [leftRaw, rightRaw] =
               allHands[0].x <= allHands[1].x
@@ -474,9 +739,30 @@ export class HandTracker {
 
             const hA = { x: this.smoothTwoA.x, y: this.smoothTwoA.y, pinching: effectiveLeftPinch };
             const hB = { x: this.smoothTwoB.x, y: this.smoothTwoB.y, pinching: effectiveRightPinch };
-            twoHandEval = evaluateTwoHandPinch(this.twoHandInternal, hA, hB);
+            const holo = this.state.hologram;
+            const allowOpenSpread =
+              !holo.active &&
+              Boolean(this.state.twoHand.targetNodeId) &&
+              nowMs - (holo.closedAtMs || 0) >= 550;
+            const allowOpenCollapse = Boolean(
+              holo.active &&
+                !holo.closing &&
+                holo.progress >= 0.88 &&
+                holo.targetZoom <= 1.2 &&
+                nowMs - (holo.openedAtMs || 0) >= 550
+            );
+            twoHandEval = evaluateTwoHandPinch(this.twoHandInternal, hA, hB, {
+              allowOpenSpread,
+              allowOpenCollapse,
+            });
             this.twoHandInternal = {
               bothPinching: twoHandEval.bothPinching,
+              openSpreadActive: twoHandEval.openSpreadActive,
+              openStartDistance: twoHandEval.openStartDistance,
+              openCollapseActive: twoHandEval.openCollapseActive,
+              openMaxDistance: twoHandEval.openMaxDistance,
+              minDistance: twoHandEval.minDistance,
+              maxDistance: twoHandEval.maxDistance,
               startDistance: twoHandEval.startDistance,
               distance: twoHandEval.distance,
               angle: twoHandEval.angle,
@@ -487,22 +773,10 @@ export class HandTracker {
             mappedHands = { hA, hB };
             this.lastTwoHandsSeenMs = nowMs;
             twoHandActiveNow = true;
-          } else if (nowMs - this.lastTwoHandsSeenMs <= TWO_HAND_LOSS_GRACE_MS && twoHand.active) {
+          } else if (twoHandEnabled && nowMs - this.lastTwoHandsSeenMs <= TWO_HAND_LOSS_GRACE_MS && twoHand.active) {
             twoHandActiveNow = true;
           } else {
-            this.twoHandInternal = {
-              bothPinching: false,
-              startDistance: 0,
-              distance: 0,
-              angle: 0,
-              centerX: 0,
-              centerY: 0,
-              triggered: false,
-            };
-            this.twoHandLeftPinching = false;
-            this.twoHandRightPinching = false;
-            this.smoothTwoA = null;
-            this.smoothTwoB = null;
+            this._resetTwoHandInternal();
           }
 
           const primary = allHands[primaryIdx];
@@ -519,7 +793,7 @@ export class HandTracker {
           } else {
             const dist = Math.hypot(targetX - this.smoothX, targetY - this.smoothY);
             const speedT = Math.min(1, dist / 95);
-            const alpha = MIN_ALPHA + (MAX_ALPHA - MIN_ALPHA) * speedT;
+            const alpha = minAlpha + (maxAlpha - minAlpha) * speedT;
             this.smoothX += alpha * (targetX - this.smoothX);
             this.smoothY += alpha * (targetY - this.smoothY);
           }
@@ -550,40 +824,37 @@ export class HandTracker {
           }
         } else if (nowMs - this.lastHandSeenMs <= HAND_LOSS_GRACE_MS) {
           handDetected = true;
-          twoHandActiveNow = twoHand.active;
+          twoHandActiveNow = twoHandEnabled && twoHand.active;
         } else {
           this.engageFrames = 0;
           this.releaseFrames = 0;
           this.handGrabbing = false;
           this.grabReadiness = 0;
-          this.twoHandInternal = { bothPinching: false, startDistance: 0, distance: 0, angle: 0, centerX: 0, centerY: 0, triggered: false };
-          this.twoHandLeftPinching = false;
-          this.twoHandRightPinching = false;
-          this.smoothTwoA = null;
-          this.smoothTwoB = null;
+          this._resetTwoHandInternal();
         }
-      } else if (cursor.handDetected) {
+      } else if (nowMs - this.lastHandSeenMs <= HAND_LOSS_GRACE_MS) {
         handDetected = true;
-        twoHandActiveNow = twoHand.active;
-        // Keep advancing EMA smoothing smoothly at 60 FPS between 30 Hz MediaPipe frames
+        twoHandActiveNow = twoHandEnabled && twoHand.active;
         if (this.hasSmoothInit) {
           const dist = Math.hypot(this.lastTargetX - this.smoothX, this.lastTargetY - this.smoothY);
           const speedT = Math.min(1, dist / 95);
-          const alpha = (MIN_ALPHA + (MAX_ALPHA - MIN_ALPHA) * speedT) * 0.65;
+          const alpha = (minAlpha + (maxAlpha - minAlpha) * speedT) * 0.65;
           this.smoothX += alpha * (this.lastTargetX - this.smoothX);
           this.smoothY += alpha * (this.lastTargetY - this.smoothY);
         }
+      } else if (cursor.handDetected) {
+        this.engageFrames = 0;
+        this.releaseFrames = 0;
+        this.handGrabbing = false;
+        this.grabReadiness = 0;
+        this._resetTwoHandInternal();
       }
     } else if (!this.state.tracker.gesturesEnabled) {
       this.engageFrames = 0;
       this.releaseFrames = 0;
       this.handGrabbing = false;
       this.grabReadiness = 0;
-      this.twoHandInternal = { bothPinching: false, startDistance: 0, distance: 0, angle: 0, centerX: 0, centerY: 0, triggered: false };
-      this.twoHandLeftPinching = false;
-      this.twoHandRightPinching = false;
-      this.smoothTwoA = null;
-      this.smoothTwoB = null;
+      this._resetTwoHandInternal();
     }
 
     if (twoHandEval && mappedHands) {
@@ -591,11 +862,14 @@ export class HandTracker {
       twoHand.handA = mappedHands.hA;
       twoHand.handB = mappedHands.hB;
       twoHand.bothPinching = twoHandEval.bothPinching;
+      twoHand.openSpreadActive = Boolean(twoHandEval.openSpreadActive);
+      twoHand.openCollapseActive = Boolean(twoHandEval.openCollapseActive);
       twoHand.centerX = twoHandEval.centerX;
       twoHand.centerY = twoHandEval.centerY;
       twoHand.distance = twoHandEval.distance;
       twoHand.startDistance = twoHandEval.startDistance;
       twoHand.expandDelta = twoHandEval.expandDelta;
+      twoHand.collapseDelta = twoHandEval.collapseDelta;
       twoHand.expandProgress = twoHandEval.expandProgress;
       twoHand.pinchInProgress = twoHandEval.pinchInProgress;
       twoHand.angle = twoHandEval.angle;
@@ -608,7 +882,10 @@ export class HandTracker {
     } else if (!twoHandActiveNow) {
       twoHand.active = false;
       twoHand.bothPinching = false;
+      twoHand.openSpreadActive = false;
+      twoHand.openCollapseActive = false;
       twoHand.expandDelta = 0;
+      twoHand.collapseDelta = 0;
       twoHand.expandProgress = 0;
       twoHand.pinchInProgress = 0;
       twoHand.deltaAngle = 0;

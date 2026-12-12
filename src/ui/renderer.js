@@ -92,19 +92,9 @@ function getPinColor(kind) {
 export function renderScene(ctx, state, videoEl, time) {
   const { width, height } = state;
 
-  // When full-screen hologram has finished expanding, skip occluded grid/components/tray draws
-  if (state.hologram.active && state.hologram.progress >= 0.99) {
-    if (
-      state.viewMode === 'ar' &&
-      state.tracker.cameraActive &&
-      videoEl &&
-      videoEl.readyState >= 2
-    ) {
-      drawMirroredWebcamFeed(ctx, videoEl, width, height);
-    } else {
-      ctx.fillStyle = '#030912';
-      ctx.fillRect(0, 0, width, height);
-    }
+  // Once hologram expands past 35%, skip occluded grid/components/tray draws
+  if (state.hologram.active && state.hologram.progress >= 0.35) {
+    ctx.clearRect(0, 0, width, height);
     renderHologramOverlay(ctx, state, time);
     drawCursor(ctx, state);
     return;
@@ -133,45 +123,51 @@ export function renderScene(ctx, state, videoEl, time) {
   drawParticles(ctx, state);
   ctx.restore();
 
+  drawInspectButton(ctx, state);
   drawTray(ctx, state, time);
   drawTwoHandReticle(ctx, state, time);
   renderHologramOverlay(ctx, state, time);
   drawCursor(ctx, state);
 }
 
-function drawMirroredWebcamFeed(ctx, videoEl, width, height) {
-  ctx.save();
-  const vw = videoEl.videoWidth || 640;
-  const vh = videoEl.videoHeight || 480;
-  const scale = Math.max(width / vw, height / vh);
-  const drawW = vw * scale;
-  const drawH = vh * scale;
-  const dx = (width - drawW) / 2;
-  const dy = (height - drawH) / 2;
+function drawInspectButton(ctx, state) {
+  if (state.hologram.active || state.interaction.mode !== 'idle') return;
+  const nodeId = state.cursor.inspectButtonNodeId;
+  const rect = state.cursor.inspectButtonRect;
+  if (!nodeId || !rect || rect.w <= 0) return;
 
-  ctx.translate(width, 0);
-  ctx.scale(-1, 1);
-  ctx.drawImage(videoEl, width - dx - drawW, dy, drawW, drawH);
+  const isHovered = state.cursor.hoveredInspectNodeId === nodeId;
+  const glowOn = Boolean(state.settings?.glowEffects);
+
+  ctx.save();
+  if (glowOn && isHovered) {
+    ctx.shadowColor = '#22d3ee';
+    ctx.shadowBlur = 12;
+  }
+  ctx.beginPath();
+  ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 6);
+  ctx.fillStyle = isHovered ? 'rgba(34, 211, 238, 0.28)' : 'rgba(8, 22, 36, 0.92)';
+  ctx.fill();
+  ctx.lineWidth = isHovered ? 1.8 : 1.3;
+  ctx.strokeStyle = isHovered ? '#67e8f9' : 'rgba(34, 211, 238, 0.72)';
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = isHovered ? '#ffffff' : '#67e8f9';
+  ctx.font = '600 11px "IBM Plex Mono", ui-monospace, Menlo, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('⤢ 3D', rect.x + rect.w * 0.5, rect.y + rect.h * 0.52);
   ctx.restore();
 }
 
-function drawBackground(ctx, state, videoEl) {
+function drawBackground(ctx, state) {
   const { width, height } = state;
+  // Always clear to transparent: CSS body (#111315) & hardware 720p/1080p #webcam sit directly behind #lab-canvas
+  ctx.clearRect(0, 0, width, height);
 
-  if (
-    state.viewMode === 'ar' &&
-    state.tracker.cameraActive &&
-    videoEl &&
-    videoEl.readyState >= 2
-  ) {
-    drawMirroredWebcamFeed(ctx, videoEl, width, height);
-
-    ctx.fillStyle = 'rgba(17, 19, 21, 0.34)';
-    ctx.fillRect(0, 0, width, height);
-  } else {
-    // Matte anodized drafting bench surface
-    ctx.fillStyle = '#111315';
-    ctx.fillRect(0, 0, width, height);
+  if (state.settings?.showGrid === false) {
+    return;
   }
 
   // Subtle physical cutting-mat dot & fiducial crosshair grid (batched into 2 draw passes)
@@ -304,6 +300,9 @@ function drawTrashZone(ctx, state) {
 }
 
 function drawWires(ctx, state, time) {
+  const glowOn = Boolean(state.settings?.glowEffects);
+  const density = state.settings?.particleDensity || 'high';
+
   for (const wire of state.wires) {
     const n1 = getNodeById(wire.fromNodeId);
     const n2 = getNodeById(wire.toNodeId);
@@ -315,6 +314,8 @@ function drawWires(ctx, state, time) {
 
     const curve = getWireCurvePoints(p1.x, p1.y, p2.x, p2.y, getWireArchDir(p1, p2));
     const isHovered = state.cursor.hoveredWireId === wire.id;
+    const isEnergized =
+      wire.sim.shorted || wire.sim.storm || wire.sim.activeNetwork || wire.sim.activePower;
 
     let color = '#464f5b';
     if (wire.sim.shorted || wire.sim.storm) {
@@ -328,6 +329,10 @@ function drawWires(ctx, state, time) {
     }
 
     ctx.save();
+    if (glowOn && (isHovered || isEnergized)) {
+      ctx.shadowColor = isHovered ? '#ef4444' : color;
+      ctx.shadowBlur = 11;
+    }
     ctx.beginPath();
     ctx.moveTo(curve.x1, curve.y1);
     ctx.bezierCurveTo(curve.cx1, curve.cy1, curve.cx2, curve.cy2, curve.x2, curve.y2);
@@ -338,45 +343,50 @@ function drawWires(ctx, state, time) {
     ctx.restore();
 
     // Animated energy beads / network packets
-    if (wire.sim.storm || wire.sim.shorted) {
-      let stormSpeed = 0.0022;
-      if (wire.sim.storm) {
-        const n1 = getNodeById(wire.fromNodeId);
-        const n2 = getNodeById(wire.toNodeId);
-        const stress = Math.max(n1?.sim.stress || 0, n2?.sim.stress || 0);
-        stormSpeed = 0.0009 + stress * 0.0020;
-      }
-      for (let i = 0; i < 3; i++) {
-        const rawT = (time * stormSpeed + i / 3) % 1;
-        const t = wire.sim.shorted && wire.sim.flowDir < 0 ? 1 - rawT : rawT;
-        const pt = evalCubicBezier(curve, t);
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
-        ctx.fillStyle = '#fca5a5';
-        ctx.fill();
-      }
-    } else if (wire.sim.activeNetwork) {
-      const t1 = (time * 0.0009) % 1;
-      const t2 = 1 - ((time * 0.00075 + 0.5) % 1);
-      for (const [t, c] of [
-        [t1, '#93c5fd'],
-        [t2, '#f59e0b'],
-      ]) {
-        const pt = evalCubicBezier(curve, t);
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
-        ctx.fillStyle = c;
-        ctx.fill();
-      }
-    } else if (wire.sim.activePower) {
-      for (let i = 0; i < 2; i++) {
-        const rawT = (time * 0.00075 + i * 0.5) % 1;
-        const t = wire.sim.flowDir < 0 ? 1 - rawT : rawT;
-        const pt = evalCubicBezier(curve, t);
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 3.5, 0, Math.PI * 2);
-        ctx.fillStyle = '#f59e0b';
-        ctx.fill();
+    if (density !== 'off') {
+      if (wire.sim.storm || wire.sim.shorted) {
+        let stormSpeed = 0.0022;
+        if (wire.sim.storm) {
+          const stress = Math.max(n1?.sim.stress || 0, n2?.sim.stress || 0);
+          stormSpeed = 0.0009 + stress * 0.0020;
+        }
+        const count = density === 'low' ? 1 : 3;
+        for (let i = 0; i < count; i++) {
+          const rawT = (time * stormSpeed + i / count) % 1;
+          const t = wire.sim.shorted && wire.sim.flowDir < 0 ? 1 - rawT : rawT;
+          const pt = evalCubicBezier(curve, t);
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#fca5a5';
+          ctx.fill();
+        }
+      } else if (wire.sim.activeNetwork) {
+        const t1 = (time * 0.0009) % 1;
+        const packets =
+          density === 'low'
+            ? [[t1, '#93c5fd']]
+            : [
+                [t1, '#93c5fd'],
+                [1 - ((time * 0.00075 + 0.5) % 1), '#f59e0b'],
+              ];
+        for (const [t, c] of packets) {
+          const pt = evalCubicBezier(curve, t);
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+          ctx.fillStyle = c;
+          ctx.fill();
+        }
+      } else if (wire.sim.activePower) {
+        const count = density === 'low' ? 1 : 2;
+        for (let i = 0; i < count; i++) {
+          const rawT = (time * 0.00075 + i / count) % 1;
+          const t = wire.sim.flowDir < 0 ? 1 - rawT : rawT;
+          const pt = evalCubicBezier(curve, t);
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 3.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#f59e0b';
+          ctx.fill();
+        }
       }
     }
 
@@ -435,7 +445,7 @@ function drawActiveWirePreview(ctx, state, time) {
 
 function drawComponents(ctx, state, time) {
   const pullingWire = state.interaction.mode === 'pull-wire';
-  const wireStartNodeId = state.interaction.wireStart?.nodeId;
+  const glowOn = Boolean(state.settings?.glowEffects);
 
   for (const node of state.nodes) {
     const def = COMPONENT_DEFS[node.type];
@@ -448,8 +458,26 @@ function drawComponents(ctx, state, time) {
     ctx.save();
     ctx.translate(node.x, node.y);
 
+    // Soft phosphor halo behind powered LED bulbs on High-End systems
+    if (glowOn && node.type === 'led_bulb' && node.sim.powered && !node.sim.shorted) {
+      const pulse = 0.9 + 0.1 * Math.sin(time * 0.007);
+      const bloom = ctx.createRadialGradient(0, -14, 12, 0, -14, 92 * pulse);
+      bloom.addColorStop(0, 'rgba(56, 217, 169, 0.34)');
+      bloom.addColorStop(0.55, 'rgba(56, 217, 169, 0.10)');
+      bloom.addColorStop(1, 'rgba(56, 217, 169, 0)');
+      ctx.fillStyle = bloom;
+      ctx.beginPath();
+      ctx.arc(0, -14, 92 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // Subtle selection/fault boundary only when hovered, dragged, or faulted (parts sit directly on bench)
     if (isDragged || isHovered || hasFault) {
+      ctx.save();
+      if (glowOn && hasFault) {
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 10;
+      }
       ctx.beginPath();
       ctx.roundRect(-def.w / 2 - 8, -def.h / 2 - 8, def.w + 16, def.h + 16, 8);
       ctx.fillStyle = isDragged ? 'rgba(255, 255, 255, 0.03)' : 'transparent';
@@ -457,6 +485,7 @@ function drawComponents(ctx, state, time) {
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = hasFault ? '#ef4444' : isDragged ? '#f59e0b' : 'rgba(236, 238, 241, 0.35)';
       ctx.stroke();
+      ctx.restore();
     }
 
     // Procedural hardware silhouette
@@ -578,6 +607,10 @@ function drawComponents(ctx, state, time) {
       }
 
       ctx.save();
+      if (glowOn && (isHoveredPin || isSnapTarget)) {
+        ctx.shadowColor = isSnapTarget ? '#38d9a9' : pinColor;
+        ctx.shadowBlur = 10;
+      }
       ctx.beginPath();
       ctx.arc(px, py, isHoveredPin || isSnapTarget ? 9 : 6.5, 0, Math.PI * 2);
       ctx.fillStyle = isSnapTarget ? '#38d9a9' : '#171a1e';
@@ -585,6 +618,7 @@ function drawComponents(ctx, state, time) {
       ctx.lineWidth = 2.2;
       ctx.strokeStyle = isHoveredPin ? '#ffffff' : pinColor;
       ctx.stroke();
+      ctx.shadowBlur = 0;
 
       ctx.fillStyle = '#c9d1d9';
       ctx.font = '500 10px "IBM Plex Mono", monospace';
@@ -640,11 +674,16 @@ function drawCursor(ctx, state) {
     : '#eceef1';
 
   // Precision reticle ring
+  if (state.settings?.glowEffects) {
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8;
+  }
   ctx.beginPath();
   ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
   ctx.strokeStyle = color;
   ctx.lineWidth = c.pinching || wiringOpen ? 2.5 : 1.5;
   ctx.stroke();
+  ctx.shadowBlur = 0;
 
   // Radial readiness arc as fingers close into a fist
   if (!c.pinching && c.pinchReadiness > 0.08) {

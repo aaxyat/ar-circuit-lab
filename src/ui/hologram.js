@@ -6,6 +6,46 @@ import { renderComponent3D } from './hologram3dEngine.js';
 export const HOLO_MIN_ZOOM = 0.5;
 export const HOLO_MAX_ZOOM = 2.6;
 export const HOLO_COLLAPSE_ZOOM = 0.47;
+export const HOLO_MAX_SPIN_VEL = 18;
+
+export function computeFlickVelocity(samples, nowMs, windowMs = 110) {
+  const empty = { valid: false, vx: 0, vy: 0, speed: 0, dist: 0, straightness: 0 };
+  if (!Array.isArray(samples) || samples.length < 2) return empty;
+
+  const cutoff = nowMs - windowMs;
+  const win = samples.filter((s) => s.t >= cutoff && s.t <= nowMs);
+  if (win.length < 2) return empty;
+
+  const first = win[0];
+  const last = win[win.length - 1];
+  if (nowMs - last.t > 85) return empty;
+
+  const dtSec = (last.t - first.t) / 1000;
+  if (dtSec < 0.016) return empty;
+
+  const dx = last.x - first.x;
+  const dy = last.y - first.y;
+  const dist = Math.hypot(dx, dy);
+
+  let pathLen = 0;
+  for (let i = 1; i < win.length; i++) {
+    pathLen += Math.hypot(win[i].x - win[i - 1].x, win[i].y - win[i - 1].y);
+  }
+  const straightness = dist / Math.max(1e-4, pathLen);
+
+  const vx = dx / dtSec;
+  const vy = dy / dtSec;
+  const speed = Math.hypot(vx, vy);
+
+  return {
+    valid: true,
+    vx,
+    vy,
+    speed,
+    dist,
+    straightness,
+  };
+}
 
 const SCANLINE_CACHE = new Map();
 const TEXT_WRAP_CACHE = new Map();
@@ -165,13 +205,23 @@ export function updateHologramAnimation(state, dtSec) {
   h.zoom += (h.targetZoom - h.zoom) * Math.min(1, dtSec * 12);
 
   if (!h.draggingSpin && !state.twoHand.bothPinching) {
-    h.rotY = (h.rotY + dtSec * 0.36 + h.manualSpinVel * dtSec) % (Math.PI * 2);
-    h.manualSpinVel *= Math.pow(0.06, dtSec);
-    if (Math.abs(h.manualSpinVel) < 0.005) h.manualSpinVel = 0;
+    const autoSpin =
+      state.settings?.autoRotateHolo !== false && Math.abs(h.manualSpinVel) < 0.4
+        ? dtSec * 0.36
+        : 0;
+    h.rotY = (h.rotY + autoSpin + h.manualSpinVel * dtSec) % (Math.PI * 2);
+    h.manualSpinVel *= Math.pow(0.28, dtSec);
+    if (Math.abs(h.manualSpinVel) < 0.02) h.manualSpinVel = 0;
 
-    if (Math.abs(h.manualPitchVel) > 0.004) {
-      h.rotX = Math.max(-1.25, Math.min(1.25, h.rotX + h.manualPitchVel * dtSec));
-      h.manualPitchVel *= Math.pow(0.04, dtSec);
+    if (Math.abs(h.manualPitchVel) > 0.015) {
+      const nextPitch = h.rotX + h.manualPitchVel * dtSec;
+      if (nextPitch <= -1.25 || nextPitch >= 1.25) {
+        h.rotX = Math.max(-1.25, Math.min(1.25, nextPitch));
+        h.manualPitchVel = 0;
+      } else {
+        h.rotX = nextPitch;
+        h.manualPitchVel *= Math.pow(0.14, dtSec);
+      }
     } else {
       h.manualPitchVel = 0;
     }
@@ -521,34 +571,49 @@ export function renderHologramOverlay(ctx, state, timeMs) {
   const baseScale = Math.min(width * 0.16, height * 0.24, 188);
   const modelScale = (24 + (baseScale - 24) * t) * h.zoom;
 
+  const holo3d = renderComponent3D(h.componentType, width, height, state, timeMs, accent, telemetry);
+  const isDomComposited = Boolean(holo3d && holo3d.domComposited);
+
+  const glowOn = Boolean(state.settings?.glowEffects);
+  const scanlinesOn = state.settings?.holoScanlines !== false;
+
   ctx.save();
 
-  // 1. Translucent dark holographic veil so AR feed glimmers behind it
-  ctx.fillStyle = `rgba(3, 9, 18, ${0.88 * alphaScale})`;
-  ctx.fillRect(0, 0, width, height);
+  // 1. Dark holographic veil & central glow (skipped veil when CSS #holo-backdrop is behind #holo-3d-canvas)
+  if (!isDomComposited) {
+    ctx.fillStyle = `rgba(3, 9, 18, ${0.88 * alphaScale})`;
+    ctx.fillRect(0, 0, width, height);
+  }
 
-  // Radial central glow
-  const glowGrad = ctx.createRadialGradient(stageCx, stageCy, 10, stageCx, stageCy, Math.max(width, height) * 0.48);
-  glowGrad.addColorStop(0, hexToRgba(accent, 0.16 * alphaScale));
-  glowGrad.addColorStop(0.55, hexToRgba('#0ea5e9', 0.05 * alphaScale));
-  glowGrad.addColorStop(1, 'rgba(3, 9, 18, 0)');
-  ctx.fillStyle = glowGrad;
-  ctx.fillRect(0, 0, width, height);
+  // Soft volumetric projector aura behind 3D stage on High-End systems
+  if (glowOn) {
+    const auraR = Math.max(160, modelScale * 2.1);
+    const aura = ctx.createRadialGradient(modelCx, modelCy, auraR * 0.08, modelCx, modelCy, auraR);
+    aura.addColorStop(0, hexToRgba(accent, 0.16 * alphaScale));
+    aura.addColorStop(0.55, hexToRgba(accent, 0.05 * alphaScale));
+    aura.addColorStop(1, hexToRgba(accent, 0));
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(modelCx, modelCy, auraR, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  // Subtle Stark horizontal scanlines (single cached pattern fill instead of loop)
-  const scanPat = getScanlinePattern(ctx, accent);
-  const scanOffset = (timeMs * 0.03) % 8;
-  if (scanPat) {
-    ctx.save();
-    ctx.translate(0, scanOffset);
-    ctx.globalAlpha = alphaScale;
-    ctx.fillStyle = scanPat;
-    ctx.fillRect(0, -8, width, height + 8);
-    ctx.restore();
-  } else {
-    ctx.fillStyle = hexToRgba(accent, 0.03 * alphaScale);
-    for (let sy = scanOffset; sy < height; sy += 16) {
-      ctx.fillRect(0, sy, width, 1);
+  // Subtle Stark horizontal scanlines (single cached pattern fill)
+  if (scanlinesOn) {
+    const scanPat = getScanlinePattern(ctx, accent);
+    const scanOffset = (timeMs * 0.03) % 8;
+    if (scanPat) {
+      ctx.save();
+      ctx.translate(0, scanOffset);
+      ctx.globalAlpha = alphaScale;
+      ctx.fillStyle = scanPat;
+      ctx.fillRect(0, -8, width, height + 8);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = hexToRgba(accent, 0.03 * alphaScale);
+      for (let sy = scanOffset; sy < height; sy += 16) {
+        ctx.fillRect(0, sy, width, 1);
+      }
     }
   }
 
@@ -561,17 +626,19 @@ export function renderHologramOverlay(ctx, state, timeMs) {
   const ringRadiusY = modelScale * 0.28;
 
   ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(modelCx - ringRadiusX * 0.72, ringY);
-  ctx.lineTo(modelCx - modelScale * 1.35, modelCy - modelScale * 0.95);
-  ctx.lineTo(modelCx + modelScale * 1.35, modelCy - modelScale * 0.95);
-  ctx.lineTo(modelCx + ringRadiusX * 0.72, ringY);
-  ctx.closePath();
-  const coneGrad = ctx.createLinearGradient(modelCx, ringY, modelCx, modelCy - modelScale);
-  coneGrad.addColorStop(0, hexToRgba(accent, 0.14 * alphaScale));
-  coneGrad.addColorStop(1, hexToRgba(accent, 0));
-  ctx.fillStyle = coneGrad;
-  ctx.fill();
+  if (scanlinesOn) {
+    ctx.beginPath();
+    ctx.moveTo(modelCx - ringRadiusX * 0.72, ringY);
+    ctx.lineTo(modelCx - modelScale * 1.35, modelCy - modelScale * 0.95);
+    ctx.lineTo(modelCx + modelScale * 1.35, modelCy - modelScale * 0.95);
+    ctx.lineTo(modelCx + ringRadiusX * 0.72, ringY);
+    ctx.closePath();
+    const coneGrad = ctx.createLinearGradient(modelCx, ringY, modelCx, modelCy - modelScale);
+    coneGrad.addColorStop(0, hexToRgba(accent, 0.14 * alphaScale));
+    coneGrad.addColorStop(1, hexToRgba(accent, 0));
+    ctx.fillStyle = coneGrad;
+    ctx.fill();
+  }
 
   ctx.strokeStyle = hexToRgba(accent, 0.55 * alphaScale);
   ctx.lineWidth = 1.5;
@@ -588,43 +655,54 @@ export function renderHologramOverlay(ctx, state, timeMs) {
   ctx.setLineDash([]);
   ctx.restore();
 
-  // Rotating degree ticks around outer halo ring
-  ctx.save();
-  ctx.strokeStyle = hexToRgba(accent, 0.25 * alphaScale);
-  ctx.lineWidth = 1.2;
-  const haloR = modelScale * 1.35;
-  ctx.beginPath();
-  ctx.arc(modelCx, modelCy, haloR, h.rotY, h.rotY + Math.PI * 0.55);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(modelCx, modelCy, haloR, h.rotY + Math.PI, h.rotY + Math.PI * 1.55);
-  ctx.stroke();
-  ctx.restore();
+  // Rotating degree ticks around outer halo ring + flick spin streak arcs
+  const spinSpeed = Math.abs(h.manualSpinVel || 0);
+  const spinBoost = Math.min(1, Math.max(0, (spinSpeed - 1.8) / 10));
+  if (scanlinesOn) {
+    ctx.save();
+    ctx.strokeStyle = hexToRgba(accent, 0.25 * alphaScale);
+    ctx.lineWidth = 1.2;
+    const haloR = modelScale * 1.35;
+    ctx.beginPath();
+    ctx.arc(modelCx, modelCy, haloR, h.rotY, h.rotY + Math.PI * 0.55);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(modelCx, modelCy, haloR, h.rotY + Math.PI, h.rotY + Math.PI * 1.55);
+    ctx.stroke();
+    ctx.restore();
+  }
 
-  // 3. Render true physically-lit 3D WebGL model (with full 360° yaw, pitch, roll, zoom & X-Ray shell)
+  if (spinBoost > 0.02) {
+    const dir = Math.sign(h.manualSpinVel) || 1;
+    const streakR = modelScale * 1.28;
+    const arcSpan = 0.26 + spinBoost * 0.55;
+    ctx.save();
+    ctx.strokeStyle = hexToRgba('#67e8f9', (0.28 + spinBoost * 0.58) * alphaScale);
+    ctx.lineWidth = 1.6 + spinBoost * 1.4;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const head = h.rotY + (Math.PI * 2 * i) / 3;
+      const tail = head - dir * arcSpan;
+      ctx.beginPath();
+      ctx.arc(modelCx, modelCy, streakR, Math.min(tail, head), Math.max(tail, head));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 3. Orbital Stark telemetry rings (3D WebGL model lives on zero-copy #holo-3d-canvas layer when DOM-composited)
   const orbitSize = Math.min(width * 0.34, height * 0.5, 390) * t * h.zoom;
   const bobY = Math.sin(timeMs * 0.0024) * 7 * t;
   const holoCy = modelCy + bobY;
   const orbitRx = orbitSize * 0.58;
   const orbitRy = orbitSize * (0.14 + Math.abs(Math.sin(h.rotX)) * 0.16);
 
-  // Back half of 3D orbital telemetry ring (behind 3D component)
-  ctx.save();
-  ctx.strokeStyle = hexToRgba(accent, 0.42 * alphaScale);
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.ellipse(modelCx, holoCy + orbitSize * 0.04, orbitRx, orbitRy, h.roll - 0.08, Math.PI, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-
-  const holo3d = renderComponent3D(h.componentType, width, height, state, timeMs, accent, telemetry);
-
-  if (holo3d) {
+  if (holo3d && !isDomComposited) {
     ctx.save();
     ctx.globalAlpha = alphaScale;
     ctx.drawImage(holo3d.canvas, 0, 0, width, height);
     ctx.restore();
-  } else {
+  } else if (!holo3d) {
     ctx.save();
     ctx.translate(modelCx, modelCy);
     ctx.rotate(h.roll);
@@ -644,13 +722,18 @@ export function renderHologramOverlay(ctx, state, timeMs) {
     ctx.restore();
   }
 
-  // Front half of 3D orbital telemetry ring (wrapping in front of the 3D component)
+  // Front orbital telemetry ring
   ctx.save();
+  if (glowOn) {
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = 10;
+  }
   ctx.strokeStyle = hexToRgba(accent, 0.72 * alphaScale);
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.ellipse(modelCx, holoCy + orbitSize * 0.04, orbitRx, orbitRy, h.roll - 0.08, 0, Math.PI);
   ctx.stroke();
+  ctx.shadowBlur = 0;
 
   ctx.setLineDash([6, 8]);
   ctx.lineDashOffset = timeMs * 0.03;
@@ -713,6 +796,10 @@ export function renderHologramOverlay(ctx, state, timeMs) {
 
         // Pulsing 3D anchor dot
         const pulse = 3.2 + Math.sin(timeMs * 0.007) * 0.9;
+        if (glowOn) {
+          ctx.shadowColor = accent;
+          ctx.shadowBlur = 10;
+        }
         ctx.fillStyle = hexToRgba('#ffffff', 0.92 * labelAlpha);
         ctx.beginPath();
         ctx.arc(item.proj.x, item.proj.y, 2.8, 0, Math.PI * 2);
@@ -723,6 +810,7 @@ export function renderHologramOverlay(ctx, state, timeMs) {
         ctx.beginPath();
         ctx.arc(item.proj.x, item.proj.y, pulse + 3, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.shadowBlur = 0;
 
         // Angled leader line
         ctx.strokeStyle = hexToRgba(accent, 0.72 * labelAlpha);
@@ -780,7 +868,9 @@ export function renderHologramOverlay(ctx, state, timeMs) {
   const yawDeg = ((Math.round((h.rotY * 180) / Math.PI) % 360) + 360) % 360;
   const pitchDeg = Math.round((h.rotX * 180) / Math.PI);
   const rollDeg = Math.round((h.roll * 180) / Math.PI);
-  const telemetryLine = `ZOOM ${Math.round(h.zoom * 100)}%  /  YAW ${yawDeg}°  /  PITCH ${pitchDeg >= 0 ? '+' : ''}${pitchDeg}°  /  ROLL ${rollDeg >= 0 ? '+' : ''}${rollDeg}°`;
+  const spinTag =
+    spinSpeed > 2.0 ? `  /  SPIN ${Math.round((h.manualSpinVel * 180) / Math.PI)}°/s` : '';
+  const telemetryLine = `ZOOM ${Math.round(h.zoom * 100)}%  /  YAW ${yawDeg}°  /  PITCH ${pitchDeg >= 0 ? '+' : ''}${pitchDeg}°  /  ROLL ${rollDeg >= 0 ? '+' : ''}${rollDeg}°${spinTag}`;
   ctx.fillStyle = `rgba(148, 163, 184, ${0.86 * alphaScale})`;
   ctx.font = '500 11px ui-monospace, Menlo, monospace';
   ctx.fillText(telemetryLine, 42, 120);
@@ -911,7 +1001,7 @@ export function renderHologramOverlay(ctx, state, timeMs) {
   ctx.font = '500 10.5px ui-monospace, Menlo, monospace';
   ctx.textAlign = 'right';
   ctx.fillText(
-    'Drag: 360° rotate & tilt  /  2-Hand pinch: zoom & twist  /  Wheel: zoom  /  R: reset  /  ESC: close',
+    'Drag or air-flick: fast spin  /  2-Hand pinch: zoom & twist  /  2 hands together: close  /  R: reset',
     panelX + panelW - 16,
     panelY + panelH - 11
   );
@@ -927,9 +1017,10 @@ export function renderHologramOverlay(ctx, state, timeMs) {
       ctx.stroke();
     }
 
-    if (th.bothPinching) {
-      const collapseWarn = h.targetZoom <= 0.56;
-      const caliperColor = collapseWarn ? '#f59e0b' : '#22d3ee';
+    const showOpenCollapseCaliper = th.openCollapseActive && th.pinchInProgress > 0.08;
+    if (th.bothPinching || showOpenCollapseCaliper) {
+      const collapsing = showOpenCollapseCaliper || (th.bothPinching && h.targetZoom <= 0.72);
+      const caliperColor = collapsing ? '#f59e0b' : '#22d3ee';
       ctx.setLineDash([6, 6]);
       ctx.lineDashOffset = -timeMs * 0.05;
       ctx.strokeStyle = hexToRgba(caliperColor, 0.85 * alphaScale);
@@ -943,12 +1034,28 @@ export function renderHologramOverlay(ctx, state, timeMs) {
       const caliperR = 20 + Math.min(18, th.distance * 0.04);
       ctx.beginPath();
       ctx.arc(th.centerX, th.centerY, caliperR, 0, Math.PI * 2);
-      ctx.strokeStyle = hexToRgba(caliperColor, 0.65 * alphaScale);
+      ctx.strokeStyle = hexToRgba(caliperColor, collapsing ? 0.35 * alphaScale : 0.65 * alphaScale);
       ctx.lineWidth = 1.8;
       ctx.stroke();
 
-      const statusTxt = collapseWarn
-        ? 'PINCH IN TO COLLAPSE'
+      if (collapsing && th.pinchInProgress > 0.04) {
+        ctx.beginPath();
+        ctx.arc(
+          th.centerX,
+          th.centerY,
+          caliperR,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * th.pinchInProgress
+        );
+        ctx.strokeStyle = hexToRgba('#f59e0b', 0.96 * alphaScale);
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+      }
+
+      const statusTxt = collapsing
+        ? th.pinchInProgress > 0.08
+          ? `CLOSING ${Math.round(th.pinchInProgress * 100)}%`
+          : 'PINCH IN TO CLOSE'
         : `SCALE x${h.zoom.toFixed(2)}  /  ROLL ${rollDeg >= 0 ? '+' : ''}${rollDeg}°`;
       ctx.fillStyle = caliperColor;
       ctx.font = '600 10.5px ui-monospace, Menlo, monospace';
@@ -987,7 +1094,8 @@ export function drawTwoHandReticle(ctx, state, timeMs) {
 
   const targetedNode = th.targetNodeId ? getNodeById(th.targetNodeId) : null;
   const targetedDef = targetedNode ? COMPONENT_DEFS[targetedNode.type] : null;
-  const radius = th.bothPinching ? 24 + th.expandProgress * 18 : 24;
+  const activeSpread = th.bothPinching || th.openSpreadActive;
+  const radius = activeSpread ? 24 + th.expandProgress * 18 : 24;
 
   // Central aiming / expansion circle
   ctx.beginPath();
@@ -1000,7 +1108,7 @@ export function drawTwoHandReticle(ctx, state, timeMs) {
   ctx.lineWidth = targetedDef ? 2 : 1.4;
   ctx.stroke();
 
-  if (th.bothPinching && th.expandProgress > 0.04) {
+  if (activeSpread && th.expandProgress > 0.04) {
     ctx.beginPath();
     ctx.arc(
       th.centerX,
@@ -1015,15 +1123,15 @@ export function drawTwoHandReticle(ctx, state, timeMs) {
   }
 
   let label;
-  if (th.bothPinching) {
-    label = targetedDef
-      ? `SPREAD TO EXPAND ${targetedDef.shortName.toUpperCase()}`
-      : 'MOVE CIRCLE OVER COMPONENT';
+  if (!targetedDef) {
+    label = 'AIM OVER A COMPONENT';
+  } else if (th.expandProgress > 0.08) {
+    label = `EXPANDING ${targetedDef.shortName.toUpperCase()} ${Math.round(th.expandProgress * 100)}%`;
   } else {
-    label = targetedDef ? `PINCH BOTH & SPREAD (${targetedDef.shortName})` : 'AIM CIRCLE ON COMPONENT';
+    label = `SPREAD HANDS TO EXPAND ${targetedDef.shortName.toUpperCase()}`;
   }
 
-  ctx.fillStyle = th.bothPinching || targetedDef ? '#22d3ee' : '#94a3b8';
+  ctx.fillStyle = activeSpread || targetedDef ? '#22d3ee' : '#94a3b8';
   ctx.font = '600 10.5px ui-monospace, Menlo, monospace';
   ctx.textAlign = 'center';
   ctx.fillText(label, th.centerX, th.centerY - radius - 10);
@@ -1033,7 +1141,7 @@ export function drawTwoHandReticle(ctx, state, timeMs) {
     const sy = targetedNode.y * state.camera.zoom + state.camera.panY;
     const bw = (targetedDef.w + 26) * state.camera.zoom;
     const bh = (targetedDef.h + 26) * state.camera.zoom;
-    const bracketColor = th.bothPinching ? 'rgba(34, 211, 238, 0.95)' : 'rgba(34, 211, 238, 0.62)';
+    const bracketColor = activeSpread ? 'rgba(34, 211, 238, 0.95)' : 'rgba(34, 211, 238, 0.62)';
     drawCornerBrackets(ctx, sx - bw * 0.5, sy - bh * 0.5, bw, bh, 14, bracketColor, 2.2);
   }
 

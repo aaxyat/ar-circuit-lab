@@ -1,0 +1,164 @@
+import {
+  PROFILE_PERF_KEYS,
+  SYSTEM_PROFILES,
+  applyProfileToSettings,
+  createDefaultSettings,
+  detectMatchingProfile,
+  saveSettings,
+} from '../config/settings.js';
+
+export class SettingsController {
+  constructor(elements, state, options = {}) {
+    this.el = elements;
+    this.state = state;
+    this.onSettingsChanged = options.onSettingsChanged || (() => {});
+    this.open = false;
+
+    this._bindEvents();
+    this.syncFromState();
+  }
+
+  isOpen() {
+    return this.open;
+  }
+
+  setOpen(open) {
+    this.open = Boolean(open);
+    this.el.panel.classList.toggle('hidden', !this.open);
+    this.el.toggleBtn.classList.toggle('active', this.open);
+  }
+
+  toggle() {
+    this.setOpen(!this.open);
+  }
+
+  _bindEvents() {
+    this.el.toggleBtn.addEventListener('click', () => {
+      this.toggle();
+    });
+
+    this.el.closeBtn.addEventListener('click', () => {
+      this.setOpen(false);
+    });
+
+    this.el.profileLowBtn.addEventListener('click', () => {
+      this._selectProfile('low');
+    });
+
+    this.el.profileHighBtn.addEventListener('click', () => {
+      this._selectProfile('high');
+    });
+
+    const bindSelect = (el, key, numeric = false) => {
+      el.addEventListener('change', (e) => {
+        const val = numeric ? Number(e.target.value) : e.target.value;
+        this._updateField(key, val);
+      });
+    };
+
+    const bindCheckbox = (el, key) => {
+      el.addEventListener('change', (e) => {
+        this._updateField(key, Boolean(e.target.checked));
+      });
+    };
+
+    bindSelect(this.el.canvasDpr, 'canvasDprCap', true);
+    bindSelect(this.el.holoDpr, 'hologramDprCap', true);
+    bindSelect(this.el.particles, 'particleDensity', false);
+    bindSelect(this.el.cameraRes, 'cameraRes', false);
+    bindSelect(this.el.trackRate, 'trackingRateHz', true);
+    bindSelect(this.el.trackWidth, 'trackingInputWidth', true);
+
+    bindCheckbox(this.el.glow, 'glowEffects');
+    bindCheckbox(this.el.glassHud, 'glassHud');
+    bindCheckbox(this.el.holoScanlines, 'holoScanlines');
+    bindCheckbox(this.el.showGrid, 'showGrid');
+    bindCheckbox(this.el.twoHand, 'twoHandEnabled');
+    bindCheckbox(this.el.holoRotate, 'autoRotateHolo');
+
+    this.el.arBrightness.addEventListener('input', (e) => {
+      const val = Math.max(0.35, Math.min(1, Number(e.target.value) / 100));
+      this._updateField('arBrightness', val);
+    });
+
+    this.el.handSmoothing.addEventListener('input', (e) => {
+      const val = Math.max(0, Math.min(1, Number(e.target.value) / 100));
+      this._updateField('handSmoothing', val);
+    });
+
+    this.el.resetBtn.addEventListener('click', () => {
+      const s = this.state.settings;
+      const target = s.profile === 'low' ? 'low' : 'high';
+      const defaults = createDefaultSettings(target);
+      Object.assign(s, defaults);
+      saveSettings(s);
+      this.syncFromState();
+      this.onSettingsChanged(Object.keys(defaults));
+    });
+  }
+
+  _selectProfile(profileKey) {
+    const s = this.state.settings;
+    applyProfileToSettings(s, profileKey);
+    saveSettings(s);
+    this.syncFromState();
+    this.onSettingsChanged(PROFILE_PERF_KEYS);
+  }
+
+  _updateField(key, value) {
+    const s = this.state.settings;
+    s[key] = value;
+    s.profile = detectMatchingProfile(s);
+    saveSettings(s);
+    this.syncFromState();
+    this.onSettingsChanged([key]);
+  }
+
+  syncFromState() {
+    const s = this.state.settings;
+    const profile = detectMatchingProfile(s);
+    s.profile = profile;
+
+    this.el.profileLowBtn.classList.toggle('active', profile === 'low');
+    this.el.profileHighBtn.classList.toggle('active', profile === 'high');
+
+    const pillClass =
+      profile === 'low' ? 'tier-low' : profile === 'high' ? 'tier-high' : 'tier-custom';
+    const shortPill = profile === 'low' ? 'LO' : profile === 'high' ? 'HI' : 'CU';
+    const fullPill = profile === 'low' ? 'LOW-END' : profile === 'high' ? 'HIGH-END' : 'CUSTOM';
+
+    this.el.tierPill.className = `tier-pill ${pillClass}`;
+    this.el.tierPill.textContent = shortPill;
+
+    this.el.profileBadge.className = `tier-pill ${pillClass}`;
+    this.el.profileBadge.textContent = fullPill;
+
+    if (profile === 'high' || profile === 'low') {
+      this.el.profileDesc.textContent = SYSTEM_PROFILES[profile].summary;
+    } else {
+      this.el.profileDesc.textContent =
+        'Custom mix of High-End and Low-End performance settings. Click a preset above to snap back.';
+    }
+
+    this.el.canvasDpr.value = String(s.canvasDprCap);
+    this.el.holoDpr.value = String(s.hologramDprCap);
+    this.el.particles.value = s.particleDensity;
+    this.el.glow.checked = Boolean(s.glowEffects);
+    this.el.glassHud.checked = Boolean(s.glassHud);
+    this.el.holoScanlines.checked = Boolean(s.holoScanlines);
+    this.el.showGrid.checked = Boolean(s.showGrid);
+
+    this.el.cameraRes.value = s.cameraRes;
+    this.el.trackRate.value = String(s.trackingRateHz);
+    this.el.trackWidth.value = String(s.trackingInputWidth);
+    this.el.arBrightness.value = String(Math.round(s.arBrightness * 100));
+    this.el.valArBrightness.textContent = `${Math.round(s.arBrightness * 100)}%`;
+    this.el.handSmoothing.value = String(Math.round(s.handSmoothing * 100));
+    this.el.valHandSmoothing.textContent = `${Math.round(s.handSmoothing * 100)}%`;
+
+    this.el.twoHand.checked = Boolean(s.twoHandEnabled);
+    this.el.holoRotate.checked = Boolean(s.autoRotateHolo);
+
+    this.el.liveSummary.textContent = `${s.canvasDprCap}× DPR · ${s.cameraRes} · ${s.trackingRateHz} Hz`;
+  }
+}

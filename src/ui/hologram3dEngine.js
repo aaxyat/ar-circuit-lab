@@ -16,7 +16,12 @@ function ensureEngine() {
   }
 
   try {
+    const domCanvas =
+      typeof document.getElementById === 'function'
+        ? document.getElementById('holo-3d-canvas')
+        : null;
     const renderer = new THREE.WebGLRenderer({
+      canvas: domCanvas || undefined,
       alpha: true,
       antialias: true,
       powerPreference: 'high-performance',
@@ -47,9 +52,14 @@ function ensureEngine() {
 
     ctxState = {
       failed: false,
+      domComposited: Boolean(
+        typeof document.getElementById === 'function' && document.getElementById('holo-3d-canvas')
+      ),
       renderer,
       scene,
       camera,
+      hemi,
+      fillLight,
       underLight,
       rimLight,
       pivot,
@@ -152,11 +162,17 @@ function applyMaterialMode(model, xray, accentHex, telemetry) {
   });
 }
 
+export function clearComponent3D() {
+  if (!ctxState || ctxState.failed || !ctxState.renderer) return;
+  ctxState.renderer.clear();
+}
+
 export function renderComponent3D(type, width, height, state, timeMs, accentHex, telemetry) {
   const eng = ensureEngine();
   if (!eng || width <= 0 || height <= 0) return null;
 
-  const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 1.25) : 1;
+  const dprCap = state.settings?.hologramDprCap ?? 1.25;
+  const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, dprCap) : 1;
   if (eng.width !== width || eng.height !== height || eng.dpr !== dpr) {
     eng.width = width;
     eng.height = height;
@@ -166,6 +182,10 @@ export function renderComponent3D(type, width, height, state, timeMs, accentHex,
     eng.camera.aspect = width / height;
     eng.camera.updateProjectionMatrix();
   }
+
+  const glowOn = Boolean(state.settings?.glowEffects);
+  eng.fillLight.visible = glowOn;
+  eng.renderer.toneMappingExposure = glowOn ? 1.22 : 1.15;
 
   const model = getOrCreateModel(eng, type);
   if (eng.activeType !== type) {
@@ -240,6 +260,7 @@ export function renderComponent3D(type, width, height, state, timeMs, accentHex,
 
   return {
     canvas: eng.renderer.domElement,
+    domComposited: eng.domComposited,
     calloutAnchors: model.calloutAnchors,
     projectAnchor,
     modelCx,

@@ -172,6 +172,8 @@ export function getTrayCardAt(state, x, y) {
 }
 
 const dummyNodeCache = new Map();
+const thumbCache = new Map();
+
 function getPreviewNode(def) {
   let node = dummyNodeCache.get(def.type);
   if (!node) {
@@ -195,6 +197,27 @@ function getPreviewNode(def) {
     dummyNodeCache.set(def.type, node);
   }
   return node;
+}
+
+function getCachedThumbnail(def) {
+  if (typeof document === 'undefined') return null;
+  let off = thumbCache.get(def.type);
+  if (!off) {
+    off = document.createElement('canvas');
+    off.width = 112;
+    off.height = 112;
+    const tctx = off.getContext('2d');
+    if (!tctx) return null;
+    tctx.save();
+    tctx.scale(2, 2);
+    tctx.translate(28, 28);
+    const scale = Math.min(0.42, 54 / Math.max(def.w, def.h));
+    tctx.scale(scale, scale);
+    def.draw(tctx, getPreviewNode(def), 0);
+    tctx.restore();
+    thumbCache.set(def.type, off);
+  }
+  return off;
 }
 
 export function drawTray(ctx, state, time) {
@@ -291,12 +314,17 @@ export function drawTray(ctx, state, time) {
     ctx.lineTo(tray.x + tray.w - 14, rowY + item.h - 0.5);
     ctx.stroke();
 
-    ctx.save();
-    ctx.translate(tray.x + 48, rowY + item.h / 2);
-    const scale = Math.min(0.42, 54 / Math.max(def.w, def.h));
-    ctx.scale(scale, scale);
-    def.draw(ctx, getPreviewNode(def), time);
-    ctx.restore();
+    const thumb = getCachedThumbnail(def);
+    if (thumb) {
+      ctx.drawImage(thumb, tray.x + 48 - 28, rowY + item.h / 2 - 28, 56, 56);
+    } else {
+      ctx.save();
+      ctx.translate(tray.x + 48, rowY + item.h / 2);
+      const scale = Math.min(0.42, 54 / Math.max(def.w, def.h));
+      ctx.scale(scale, scale);
+      def.draw(ctx, getPreviewNode(def), time);
+      ctx.restore();
+    }
 
     const textX = tray.x + 90;
     const maxTextW = tray.w - 108;

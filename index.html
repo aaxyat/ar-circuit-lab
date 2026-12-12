@@ -8,6 +8,8 @@
   </head>
   <body>
     <video id="webcam" autoplay playsinline muted></video>
+    <div id="holo-backdrop" class="holo-backdrop" aria-hidden="true"></div>
+    <canvas id="holo-3d-canvas" aria-hidden="true"></canvas>
     <canvas id="lab-canvas"></canvas>
 
     <header id="hud-top">
@@ -79,6 +81,11 @@
           Audio on
         </button>
 
+        <button id="btn-settings" class="hud-btn settings-trigger" type="button" title="System &amp; quality settings">
+          <span>Settings</span>
+          <span id="settings-tier-pill" class="tier-pill tier-high">HI</span>
+        </button>
+
         <div id="status-badge" class="status-badge">
           <span id="status-dot" class="status-dot"></span>
           <span id="status-text">Initializing…</span>
@@ -109,6 +116,157 @@
       </div>
     </aside>
 
+    <aside id="settings-panel" class="settings-panel hidden" aria-label="System &amp; quality settings">
+      <div class="settings-head">
+        <div class="settings-head-left">
+          <h2 class="settings-title">System &amp; Quality</h2>
+          <span id="settings-profile-badge" class="tier-pill tier-high">HIGH-END</span>
+        </div>
+        <button id="settings-close" class="guide-hide" type="button" title="Close settings">Close</button>
+      </div>
+
+      <div class="profile-block">
+        <div class="profile-segmented" role="group" aria-label="System Hardware Profile">
+          <button id="btn-profile-low" class="profile-btn" type="button">
+            Low-End (Laptop / iGPU)
+          </button>
+          <button id="btn-profile-high" class="profile-btn active" type="button">
+            High-End (Mac / GPU)
+          </button>
+        </div>
+        <p id="settings-profile-desc" class="profile-desc"></p>
+      </div>
+
+      <div class="settings-scroll">
+        <section class="settings-section">
+          <h3 class="settings-section-title">Graphics &amp; Visuals</h3>
+
+          <div class="setting-row">
+            <label for="set-canvas-dpr">Canvas DPR</label>
+            <select id="set-canvas-dpr" class="setting-select">
+              <option value="1">1.0× (Fast)</option>
+              <option value="1.25">1.25×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2.0× (Retina)</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
+            <label for="set-holo-dpr">3D Hologram DPR</label>
+            <select id="set-holo-dpr" class="setting-select">
+              <option value="0.75">0.75× (Ultra Fast)</option>
+              <option value="1">1.0× (Fast)</option>
+              <option value="1.25">1.25×</option>
+              <option value="2">2.0× (Retina)</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
+            <label for="set-particles">Particles &amp; Flow Beads</label>
+            <select id="set-particles" class="setting-select">
+              <option value="off">Off</option>
+              <option value="low">Low</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+
+          <label class="setting-toggle" for="set-glow">
+            <span>Luminous glow effects</span>
+            <input id="set-glow" type="checkbox" />
+            <span class="toggle-track"></span>
+          </label>
+
+          <label class="setting-toggle" for="set-glass-hud">
+            <span>Frosted glass HUD</span>
+            <input id="set-glass-hud" type="checkbox" />
+            <span class="toggle-track"></span>
+          </label>
+
+          <label class="setting-toggle" for="set-holo-scanlines">
+            <span>Hologram scanlines &amp; beam</span>
+            <input id="set-holo-scanlines" type="checkbox" />
+            <span class="toggle-track"></span>
+          </label>
+
+          <label class="setting-toggle" for="set-show-grid">
+            <span>Workbench dot grid</span>
+            <input id="set-show-grid" type="checkbox" />
+            <span class="toggle-track"></span>
+          </label>
+        </section>
+
+        <section class="settings-section">
+          <h3 class="settings-section-title">Camera &amp; Hand Tracking</h3>
+
+          <div class="setting-row">
+            <label for="set-camera-res">Camera Feed</label>
+            <select id="set-camera-res" class="setting-select">
+              <option value="480p">480p (Fast)</option>
+              <option value="720p">720p HD</option>
+              <option value="1080p">1080p Full HD</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
+            <label for="set-track-rate">Tracking Rate</label>
+            <select id="set-track-rate" class="setting-select">
+              <option value="15">15 Hz (Light)</option>
+              <option value="20">20 Hz (Balanced)</option>
+              <option value="30">30 Hz (Responsive)</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
+            <label for="set-track-width">Tracker Resolution</label>
+            <select id="set-track-width" class="setting-select">
+              <option value="256">256p (Fast)</option>
+              <option value="320">320p (Balanced)</option>
+              <option value="480">480p (Precise)</option>
+            </select>
+          </div>
+
+          <div class="setting-slider-row">
+            <div class="setting-slider-head">
+              <label for="set-ar-brightness">AR Video Brightness</label>
+              <span id="val-ar-brightness" class="setting-val">68%</span>
+            </div>
+            <input id="set-ar-brightness" type="range" min="35" max="100" step="1" />
+          </div>
+
+          <div class="setting-slider-row">
+            <div class="setting-slider-head">
+              <label for="set-hand-smoothing">Cursor Smoothing</label>
+              <span id="val-hand-smoothing" class="setting-val">50%</span>
+            </div>
+            <input id="set-hand-smoothing" type="range" min="0" max="100" step="5" />
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <h3 class="settings-section-title">Hologram &amp; Gestures</h3>
+
+          <label class="setting-toggle" for="set-two-hand">
+            <span>Two-hand hologram expand</span>
+            <input id="set-two-hand" type="checkbox" />
+            <span class="toggle-track"></span>
+          </label>
+
+          <label class="setting-toggle" for="set-holo-rotate">
+            <span>Hologram auto-rotate</span>
+            <input id="set-holo-rotate" type="checkbox" />
+            <span class="toggle-track"></span>
+          </label>
+        </section>
+      </div>
+
+      <div class="settings-foot">
+        <span id="settings-live-summary" class="settings-live-summary"></span>
+        <button id="settings-reset-btn" class="guide-btn settings-reset-btn" type="button">
+          Reset profile
+        </button>
+      </div>
+    </aside>
+
     <div id="alert-banner" class="alert-banner hidden" role="alert">
       <span id="alert-icon" class="alert-icon">!</span>
       <span id="alert-message"></span>
@@ -120,7 +278,7 @@
       <span class="hint-sep">/</span>
       <span>Close fist to grab &amp; drag</span>
       <span class="hint-sep">/</span>
-      <span>Two-hand pinch out inspects hologram</span>
+      <span>Spread 2 hands or tap [3D] for hologram</span>
     </div>
 
     <div id="loading-overlay" class="loading-overlay">

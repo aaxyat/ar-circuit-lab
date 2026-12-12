@@ -1,4 +1,5 @@
 import { COMPONENT_DEFS, PRESETS } from './config/components.js';
+import { loadSavedSettings } from './config/settings.js';
 
 export const HUD_HEIGHT = 60;
 export const TRAY_WIDTH = 268;
@@ -16,6 +17,7 @@ export const state = {
   muted: false,
   fps: 60,
   dirtySimulation: true,
+  settings: loadSavedSettings(),
 
   nodes: [],
   wires: [],
@@ -58,6 +60,9 @@ export const state = {
     hoveredNodeId: null,
     hoveredPin: null, // { nodeId, pinId, x, y, dist }
     hoveredWireId: null,
+    hoveredInspectNodeId: null,
+    inspectButtonNodeId: null,
+    inspectButtonRect: { x: 0, y: 0, w: 0, h: 0 },
   },
 
   interaction: {
@@ -95,6 +100,7 @@ export const state = {
     distance: 0,
     startDistance: 0,
     expandDelta: 0,
+    collapseDelta: 0,
     expandProgress: 0,
     pinchInProgress: 0,
     angle: 0,
@@ -104,12 +110,16 @@ export const state = {
     deltaCenterY: 0,
     justPinchedOut: false,
     justPinchedIn: false,
+    openSpreadActive: false,
+    openCollapseActive: false,
     targetNodeId: null,
   },
 
   hologram: {
     active: false,
     closing: false,
+    openedAtMs: 0,
+    closedAtMs: 0,
     nodeId: null,
     componentType: null,
     viewMode: 'photo', // 'photo' | 'wireframe'
@@ -125,6 +135,7 @@ export const state = {
     panY: 0,
     manualSpinVel: 0,
     manualPitchVel: 0,
+    lastFlickMs: 0,
     draggingSpin: false,
     lastDragX: 0,
     lastDragY: 0,
@@ -322,6 +333,9 @@ export function clearBoard() {
   state.interaction.wireStart = null;
   state.interaction.snapTarget = null;
   state.interaction.pendingTrayCard = null;
+  state.cursor.hoveredInspectNodeId = null;
+  state.cursor.inspectButtonNodeId = null;
+  state.cursor.inspectButtonRect = { x: 0, y: 0, w: 0, h: 0 };
   state.hologram.active = false;
   state.hologram.closing = false;
   state.hologram.progress = 0;

@@ -25,12 +25,16 @@ import {
 import { evalCubicBezier, getWireArchDir, getWireCurvePoints, renderScene } from './ui/renderer.js';
 import {
   HOLO_COLLAPSE_ZOOM,
+  HOLO_MAX_SPIN_VEL,
   HOLO_MAX_ZOOM,
   HOLO_MIN_ZOOM,
+  computeFlickVelocity,
   preloadHologramImages,
   updateHologramAnimation,
 } from './ui/hologram.js';
+import { clearComponent3D } from './ui/hologram3dEngine.js';
 import { GuideController } from './ui/guide.js';
+import { SettingsController } from './ui/settingsPanel.js';
 import {
   clampTrayScroll,
   getTrayCardAt,
@@ -41,7 +45,7 @@ import {
 
 const canvas = document.getElementById('lab-canvas');
 const ctx =
-  canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
+  canvas.getContext('2d', { alpha: true, desynchronized: true }) || canvas.getContext('2d');
 const videoEl = document.getElementById('webcam');
 
 const btnModeWorkbench = document.getElementById('btn-mode-workbench');
@@ -95,7 +99,8 @@ const guide = new GuideController(
 );
 
 function resizeCanvas() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const dprCap = state.settings?.canvasDprCap ?? 1.5;
+  const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
   state.width = window.innerWidth;
   state.height = window.innerHeight;
   canvas.width = Math.floor(state.width * dpr);
@@ -131,6 +136,60 @@ const tracker = new HandTracker(videoEl, canvas, state, {
     audio.unlock();
   },
 });
+
+function applySettings(changedKeys = []) {
+  const s = state.settings;
+  document.body.classList.toggle('fx-glass-hud', Boolean(s.glassHud));
+  document.documentElement.style.setProperty('--ar-brightness', String(s.arBrightness));
+
+  if (changedKeys.includes('canvasDprCap')) {
+    resizeCanvas();
+  }
+  if (changedKeys.includes('cameraRes') && state.tracker.cameraActive) {
+    tracker.applyCameraResolution();
+  }
+  if (s.particleDensity === 'off') {
+    state.particles.length = 0;
+  }
+}
+
+const settingsPanel = new SettingsController(
+  {
+    toggleBtn: document.getElementById('btn-settings'),
+    tierPill: document.getElementById('settings-tier-pill'),
+    panel: document.getElementById('settings-panel'),
+    profileBadge: document.getElementById('settings-profile-badge'),
+    closeBtn: document.getElementById('settings-close'),
+    profileLowBtn: document.getElementById('btn-profile-low'),
+    profileHighBtn: document.getElementById('btn-profile-high'),
+    profileDesc: document.getElementById('settings-profile-desc'),
+    canvasDpr: document.getElementById('set-canvas-dpr'),
+    holoDpr: document.getElementById('set-holo-dpr'),
+    particles: document.getElementById('set-particles'),
+    glow: document.getElementById('set-glow'),
+    glassHud: document.getElementById('set-glass-hud'),
+    holoScanlines: document.getElementById('set-holo-scanlines'),
+    showGrid: document.getElementById('set-show-grid'),
+    cameraRes: document.getElementById('set-camera-res'),
+    trackRate: document.getElementById('set-track-rate'),
+    trackWidth: document.getElementById('set-track-width'),
+    arBrightness: document.getElementById('set-ar-brightness'),
+    valArBrightness: document.getElementById('val-ar-brightness'),
+    handSmoothing: document.getElementById('set-hand-smoothing'),
+    valHandSmoothing: document.getElementById('val-hand-smoothing'),
+    twoHand: document.getElementById('set-two-hand'),
+    holoRotate: document.getElementById('set-holo-rotate'),
+    liveSummary: document.getElementById('settings-live-summary'),
+    resetBtn: document.getElementById('settings-reset-btn'),
+  },
+  state,
+  {
+    onSettingsChanged: (changedKeys) => {
+      audio.unlock();
+      applySettings(changedKeys);
+    },
+  }
+);
 
 btnModeWorkbench.addEventListener('click', () => {
   audio.unlock();
@@ -238,9 +297,15 @@ window.addEventListener('blur', () => {
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Shift') shiftHeld = true;
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
-  if (e.key === 'Escape' && state.hologram.active && !state.hologram.closing) {
-    closeHologram();
-    return;
+  if (e.key === 'Escape') {
+    if (state.hologram.active && !state.hologram.closing) {
+      closeHologram();
+      return;
+    }
+    if (settingsPanel.isOpen()) {
+      settingsPanel.setOpen(false);
+      return;
+    }
   }
   if (e.code === 'KeyH') {
     if (state.hologram.active && !state.hologram.closing) {
@@ -422,6 +487,77 @@ function findNodeUnderCentralCircle(cx, cy, circleRadius = 48) {
 }
 
 let lockedTwoHandNodeId = null;
+let lastInspectHoverMs = 0;
+
+function getInspectButtonRect(node) {
+  const def = COMPONENT_DEFS[node.type];
+  if (!def) return { x: 0, y: 0, w: 0, h: 0 };
+  const zoom = state.camera.zoom;
+  const pos = worldToScreen(node.x, node.y);
+  const hasTopPins = def.pins.some((p) => p.dy < -def.h / 4);
+  const w = 54;
+  const h = 24;
+  const rawX = pos.x + (def.w * zoom) / 2 - 26;
+  const rawY = pos.y - (def.h * zoom) / 2 - (hasTopPins ? 48 : 28);
+  const maxX = Math.max(8, state.width - TRAY_WIDTH - 62);
+  const maxY = Math.max(HUD_HEIGHT + 8, state.height - 32);
+  return {
+    x: Math.max(8, Math.min(maxX, rawX)),
+    y: Math.max(HUD_HEIGHT + 8, Math.min(maxY, rawY)),
+    w,
+    h,
+  };
+}
+
+function findNodeNearScreenHand(hx, hy, pad = 24) {
+  let best = null;
+  let bestDist = Infinity;
+  for (let i = state.nodes.length - 1; i >= 0; i--) {
+    const node = state.nodes[i];
+    const def = COMPONENT_DEFS[node.type];
+    if (!def) continue;
+    const pos = worldToScreen(node.x, node.y);
+    const hw = (def.w * state.camera.zoom) / 2 + pad;
+    const hh = (def.h * state.camera.zoom) / 2 + pad;
+    if (hx >= pos.x - hw && hx <= pos.x + hw && hy >= pos.y - hh && hy <= pos.y + hh) {
+      const d = Math.hypot(pos.x - hx, pos.y - hy);
+      if (d < bestDist) {
+        bestDist = d;
+        best = node;
+      }
+    }
+  }
+  return best;
+}
+
+function findTwoHandTargetNode(twoHand) {
+  const centerNode = findNodeUnderCentralCircle(twoHand.centerX, twoHand.centerY, 76);
+  if (centerNode) return centerNode;
+
+  const nodeA = findNodeNearScreenHand(twoHand.handA.x, twoHand.handA.y, 24);
+  const nodeB = findNodeNearScreenHand(twoHand.handB.x, twoHand.handB.y, 24);
+  if (nodeA && nodeB) {
+    if (nodeA.id === nodeB.id) return nodeA;
+    const posA = worldToScreen(nodeA.x, nodeA.y);
+    const posB = worldToScreen(nodeB.x, nodeB.y);
+    const dA = Math.hypot(posA.x - twoHand.centerX, posA.y - twoHand.centerY);
+    const dB = Math.hypot(posB.x - twoHand.centerX, posB.y - twoHand.centerY);
+    return dA <= dB ? nodeA : nodeB;
+  }
+  if (nodeA) return nodeA;
+  if (nodeB) return nodeB;
+
+  if (state.cursor.hoveredNodeId) {
+    const hovered = getNodeById(state.cursor.hoveredNodeId);
+    if (hovered) {
+      const pos = worldToScreen(hovered.x, hovered.y);
+      if (Math.hypot(pos.x - twoHand.centerX, pos.y - twoHand.centerY) <= 180) {
+        return hovered;
+      }
+    }
+  }
+  return null;
+}
 
 function findNodeNearScreenPoint(sx, sy, pad = 64) {
   const w = screenToWorld(sx, sy);
@@ -451,6 +587,9 @@ function findNodeNearScreenPoint(sx, sy, pad = 64) {
   return state.cursor.hoveredNodeId ? getNodeById(state.cursor.hoveredNodeId) : null;
 }
 
+const holoDragSamples = [];
+const holoAirSamples = [];
+
 function resetHologramView() {
   const h = state.hologram;
   h.zoom = 1;
@@ -462,17 +601,22 @@ function resetHologramView() {
   h.panY = 0;
   h.manualSpinVel = 0;
   h.manualPitchVel = 0;
+  h.lastFlickMs = 0;
   h.draggingSpin = false;
+  holoDragSamples.length = 0;
+  holoAirSamples.length = 0;
 }
 
 function openHologram(node) {
   if (!node) return;
+  settingsPanel.setOpen(false);
   const origin = worldToScreen(node.x, node.y);
   lockedTwoHandNodeId = null;
   resetInteraction(state.interaction);
   resetHologramView();
   state.hologram.active = true;
   state.hologram.closing = false;
+  state.hologram.openedAtMs = performance.now();
   state.hologram.viewMode = 'photo';
   state.hologram.nodeId = node.id;
   state.hologram.componentType = node.type;
@@ -486,15 +630,25 @@ function openHologram(node) {
 function closeHologram() {
   if (!state.hologram.active || state.hologram.closing) return;
   state.hologram.closing = true;
+  state.hologram.closedAtMs = performance.now();
   state.hologram.draggingSpin = false;
+  holoDragSamples.length = 0;
+  holoAirSamples.length = 0;
   audio.playHologramClose();
 }
 
-function pointInHudRect(rect, x, y) {
-  return rect && rect.w > 0 && x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+function pointInHudRect(rect, x, y, pad = 10) {
+  return (
+    rect &&
+    rect.w > 0 &&
+    x >= rect.x - pad &&
+    x <= rect.x + rect.w + pad &&
+    y >= rect.y - pad &&
+    y <= rect.y + rect.h + pad
+  );
 }
 
-function handleHologramInteraction(dtSec, wheelDeltaY = 0) {
+function handleHologramInteraction(dtSec, wheelDeltaY = 0, nowMs = performance.now()) {
   const h = state.hologram;
   const c = state.cursor;
   const th = state.twoHand;
@@ -540,10 +694,17 @@ function handleHologramInteraction(dtSec, wheelDeltaY = 0) {
     }
   }
 
+  const settled = nowMs - h.openedAtMs >= 500 && h.progress >= 0.82;
+
   if (th.bothPinching) {
     h.draggingSpin = false;
     h.manualSpinVel = 0;
     h.manualPitchVel = 0;
+    holoDragSamples.length = 0;
+    holoAirSamples.length = 0;
+    if (!settled) {
+      return;
+    }
     h.targetZoom = Math.max(0.42, Math.min(HOLO_MAX_ZOOM, h.targetZoom * th.scaleRatio));
     h.roll += th.deltaAngle;
     h.panX = Math.max(-240, Math.min(240, h.panX + th.deltaCenterX * 0.45));
@@ -551,9 +712,22 @@ function handleHologramInteraction(dtSec, wheelDeltaY = 0) {
     if (Math.abs(th.scaleRatio - 1) > 0.015) {
       audio.playHoloServo(h.targetZoom);
     }
-    if (h.targetZoom <= HOLO_COLLAPSE_ZOOM && th.expandDelta < -65) {
+    if (
+      (h.targetZoom <= 0.72 &&
+        (th.collapseDelta >= 68 || (th.distance <= 115 && th.collapseDelta >= 44))) ||
+      (h.targetZoom <= HOLO_COLLAPSE_ZOOM && th.collapseDelta >= 32)
+    ) {
       closeHologram();
     }
+    return;
+  }
+
+  if (th.active) {
+    holoAirSamples.length = 0;
+  }
+
+  if (settled && th.openCollapseActive && th.justPinchedIn && h.targetZoom <= 1.2) {
+    closeHologram();
     return;
   }
 
@@ -566,6 +740,9 @@ function handleHologramInteraction(dtSec, wheelDeltaY = 0) {
     h.lastDragY = c.y;
     h.manualSpinVel = 0;
     h.manualPitchVel = 0;
+    holoDragSamples.length = 0;
+    holoDragSamples.push({ x: c.x, y: c.y, t: nowMs });
+    holoAirSamples.length = 0;
   } else if (h.draggingSpin && c.pinching) {
     const dx = c.x - h.lastDragX;
     const dy = c.y - h.lastDragY;
@@ -578,24 +755,102 @@ function handleHologramInteraction(dtSec, wheelDeltaY = 0) {
       const deltaPitch = dy * 0.009;
       h.rotY = (h.rotY + deltaRot) % (Math.PI * 2);
       h.rotX = Math.max(-1.25, Math.min(1.25, h.rotX + deltaPitch));
-      if (dtSec > 0) {
-        h.manualSpinVel = deltaRot / dtSec;
-        h.manualPitchVel = deltaPitch / dtSec;
-      }
+    }
+    holoDragSamples.push({ x: c.x, y: c.y, t: nowMs });
+    const trimAt = nowMs - 140;
+    while (holoDragSamples.length > 0 && holoDragSamples[0].t < trimAt) {
+      holoDragSamples.shift();
     }
   } else if (h.draggingSpin) {
     h.draggingSpin = false;
+    const flick = computeFlickVelocity(holoDragSamples, nowMs, 110);
+    if (!shiftHeld && flick.valid && flick.speed >= 180 && flick.dist >= 12) {
+      h.manualSpinVel = Math.max(
+        -HOLO_MAX_SPIN_VEL,
+        Math.min(HOLO_MAX_SPIN_VEL, flick.vx * 0.0155)
+      );
+      h.manualPitchVel = Math.max(-7, Math.min(7, flick.vy * 0.0085));
+      if (Math.abs(h.manualSpinVel) >= 3.0) {
+        audio.playHoloFlick(Math.min(1, Math.abs(h.manualSpinVel) / 14), nowMs);
+      }
+    } else {
+      h.manualSpinVel = 0;
+      h.manualPitchVel = 0;
+    }
+    holoDragSamples.length = 0;
+  } else if (
+    !h.draggingSpin &&
+    !c.pinching &&
+    !th.active &&
+    settled &&
+    c.visible &&
+    c.source === 'hand' &&
+    !anyHudHovered
+  ) {
+    if (c.y >= 100 && c.y <= state.height - 155) {
+      holoAirSamples.push({ x: c.x, y: c.y, t: nowMs });
+      const trimAt = nowMs - 140;
+      while (holoAirSamples.length > 0 && holoAirSamples[0].t < trimAt) {
+        holoAirSamples.shift();
+      }
+      const air = computeFlickVelocity(holoAirSamples, nowMs, 110);
+      if (
+        nowMs - h.lastFlickMs >= 260 &&
+        air.valid &&
+        air.speed >= 680 &&
+        air.dist >= 55 &&
+        air.straightness >= 0.72
+      ) {
+        const impYaw = Math.max(-15, Math.min(15, air.vx * 0.0125));
+        const impPitch = Math.max(-4.5, Math.min(4.5, air.vy * 0.0055));
+        if (Math.sign(h.manualSpinVel) === Math.sign(impYaw) && h.manualSpinVel !== 0) {
+          h.manualSpinVel = Math.max(
+            -HOLO_MAX_SPIN_VEL,
+            Math.min(HOLO_MAX_SPIN_VEL, h.manualSpinVel * 0.45 + impYaw)
+          );
+        } else {
+          h.manualSpinVel = impYaw;
+        }
+        h.manualPitchVel = impPitch;
+        h.lastFlickMs = nowMs;
+        holoAirSamples.length = 0;
+        audio.playHoloFlick(Math.min(1, Math.abs(h.manualSpinVel) / 14), nowMs);
+      }
+    } else {
+      holoAirSamples.length = 0;
+    }
   }
 }
 
-function updateHoverTargets() {
+function updateHoverTargets(nowMs = performance.now()) {
   const c = state.cursor;
   c.hoveredPin = null;
   c.hoveredWireId = null;
   c.hoveredNodeId = null;
+  c.hoveredInspectNodeId = null;
 
   if (!c.visible || isPointInTray(state, c.x, c.y)) {
+    c.inspectButtonNodeId = null;
+    c.inspectButtonRect = { x: 0, y: 0, w: 0, h: 0 };
     return;
+  }
+
+  if (state.interaction.mode === 'idle' && c.inspectButtonNodeId && c.inspectButtonRect.w > 0) {
+    const rect = c.inspectButtonRect;
+    const pad = 10;
+    const inspectNode = getNodeById(c.inspectButtonNodeId);
+    if (
+      inspectNode &&
+      c.x >= rect.x - pad &&
+      c.x <= rect.x + rect.w + pad &&
+      c.y >= rect.y - pad &&
+      c.y <= rect.y + rect.h + pad
+    ) {
+      c.inspectButtonRect = getInspectButtonRect(inspectNode);
+      c.hoveredInspectNodeId = inspectNode.id;
+      lastInspectHoverMs = nowMs;
+      return;
+    }
   }
 
   const w = screenToWorld(c.x, c.y);
@@ -612,6 +867,24 @@ function updateHoverTargets() {
   } else {
     const node = findNodeAt(w.x, w.y);
     if (node) c.hoveredNodeId = node.id;
+  }
+
+  if (c.hoveredNodeId) {
+    const node = getNodeById(c.hoveredNodeId);
+    if (node) {
+      c.inspectButtonNodeId = node.id;
+      c.inspectButtonRect = getInspectButtonRect(node);
+      lastInspectHoverMs = nowMs;
+      return;
+    }
+  }
+
+  const prevNode = c.inspectButtonNodeId ? getNodeById(c.inspectButtonNodeId) : null;
+  if (prevNode && state.interaction.mode === 'idle' && nowMs - lastInspectHoverMs <= 280) {
+    c.inspectButtonRect = getInspectButtonRect(prevNode);
+  } else {
+    c.inspectButtonNodeId = null;
+    c.inspectButtonRect = { x: 0, y: 0, w: 0, h: 0 };
   }
 }
 
@@ -701,6 +974,14 @@ function handleGestures() {
 
   // Pure grab-drag-and-release wiring & interaction
   if (c.justPinched && c.visible && inter.mode === 'idle') {
+    if (c.hoveredInspectNodeId) {
+      const targetNode = getNodeById(c.hoveredInspectNodeId);
+      if (targetNode) {
+        audio.unlock();
+        openHologram(targetNode);
+        return;
+      }
+    }
     if (isPointInTray(state, c.x, c.y)) {
       const card = getTrayCardAt(state, c.x, c.y);
       if (card) {
@@ -802,8 +1083,13 @@ function handleGestures() {
 }
 
 function emitExplosionBurst(node) {
-  for (let i = 0; i < 18; i++) {
-    const angle = (Math.PI * 2 * i) / 18 + (Math.random() - 0.5) * 0.35;
+  const density = state.settings?.particleDensity || 'high';
+  if (density === 'off') return;
+  const sparkCount = density === 'low' ? 10 : 22;
+  const smokeCount = density === 'low' ? 4 : 9;
+
+  for (let i = 0; i < sparkCount; i++) {
+    const angle = (Math.PI * 2 * i) / sparkCount + (Math.random() - 0.5) * 0.35;
     const speed = 3.2 + Math.random() * 5.6;
     state.particles.push({
       kind: 'spark',
@@ -816,7 +1102,7 @@ function emitExplosionBurst(node) {
       maxLife: 0.72,
     });
   }
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < smokeCount; i++) {
     state.particles.push({
       kind: 'smoke',
       x: node.x + (Math.random() - 0.5) * 28,
@@ -831,6 +1117,10 @@ function emitExplosionBurst(node) {
 }
 
 function updateEffectsAndParticles(nowMs, dtSec) {
+  const density = state.settings?.particleDensity || 'high';
+  const particlesOff = density === 'off';
+  const rateScale = particlesOff ? 0 : density === 'low' ? 0.5 : 1.25;
+  const maxParticles = particlesOff ? 0 : density === 'low' ? 45 : 240;
   let maxStormStress = 0;
 
   for (const node of state.nodes) {
@@ -845,7 +1135,7 @@ function updateEffectsAndParticles(nowMs, dtSec) {
 
     if (node.type === 'piezo_buzzer' && node.sim.powered) {
       audio.playBuzzerPulse(nowMs);
-      if (Math.random() < 0.08) {
+      if (!particlesOff && Math.random() < 0.08 * rateScale) {
         state.particles.push({
           kind: 'wave',
           x: node.x,
@@ -881,8 +1171,8 @@ function updateEffectsAndParticles(nowMs, dtSec) {
 
       if (node.sim.shorted || node.sim.overload) {
         const s = node.sim.stress;
-        const smokeRate = s < 0.45 ? 0.08 : s < 1.0 ? 0.25 : 0.22;
-        const sparkRate = s < 0.45 ? 0 : s < 1.0 ? 0.18 : 0.42;
+        const smokeRate = (s < 0.45 ? 0.08 : s < 1.0 ? 0.25 : 0.22) * rateScale;
+        const sparkRate = (s < 0.45 ? 0 : s < 1.0 ? 0.18 : 0.42) * rateScale;
 
         if (s >= 0.6 && prevStress < 1.0) {
           audio.playShortCircuitZap(nowMs);
@@ -890,7 +1180,7 @@ function updateEffectsAndParticles(nowMs, dtSec) {
           audio.playShortCircuitZap(nowMs);
         }
 
-        if (Math.random() < sparkRate) {
+        if (!particlesOff && Math.random() < sparkRate) {
           const angle = Math.random() * Math.PI * 2;
           const speed = 2.0 + Math.random() * 4.4;
           state.particles.push({
@@ -904,7 +1194,7 @@ function updateEffectsAndParticles(nowMs, dtSec) {
             maxLife: 0.6,
           });
         }
-        if (Math.random() < smokeRate) {
+        if (!particlesOff && Math.random() < smokeRate) {
           state.particles.push({
             kind: 'smoke',
             x: node.x + (Math.random() - 0.5) * 22,
@@ -930,7 +1220,11 @@ function updateEffectsAndParticles(nowMs, dtSec) {
     audio.playStormAlert(nowMs);
   }
 
-  const MAX_PARTICLES = 120;
+  if (particlesOff) {
+    state.particles.length = 0;
+    return;
+  }
+
   let writeIdx = 0;
   for (let i = 0; i < state.particles.length; i++) {
     const p = state.particles[i];
@@ -942,7 +1236,7 @@ function updateEffectsAndParticles(nowMs, dtSec) {
       state.particles[writeIdx++] = p;
     }
   }
-  state.particles.length = Math.min(writeIdx, MAX_PARTICLES);
+  state.particles.length = Math.min(writeIdx, maxParticles);
 }
 
 const hudCache = {
@@ -955,6 +1249,8 @@ const hudCache = {
   alertText: '',
   cutHidden: null,
   hologramOpen: null,
+  arActive: null,
+  hologram3dVisible: null,
 };
 
 function updateHudDom() {
@@ -1035,10 +1331,23 @@ function tick(nowMs) {
     hudCache.hologramOpen = holoOpen;
     document.body.classList.toggle('hologram-open', holoOpen);
   }
+  const arActive = state.viewMode === 'ar' && Boolean(state.tracker.cameraActive);
+  if (hudCache.arActive !== arActive) {
+    hudCache.arActive = arActive;
+    document.body.classList.toggle('ar-active', arActive);
+  }
+  const holo3dVisible = Boolean(state.hologram.active || state.hologram.progress > 0);
+  if (hudCache.hologram3dVisible !== holo3dVisible) {
+    hudCache.hologram3dVisible = holo3dVisible;
+    document.body.classList.toggle('hologram-3d-visible', holo3dVisible);
+    if (!holo3dVisible) {
+      clearComponent3D();
+    }
+  }
 
   if (state.hologram.active) {
     const wheelDeltaY = tracker.consumeWheelDelta();
-    handleHologramInteraction(dtSec, wheelDeltaY);
+    handleHologramInteraction(dtSec, wheelDeltaY, nowMs);
   } else {
     handleTrayHoverScroll(state, dtSec);
 
@@ -1056,41 +1365,65 @@ function tick(nowMs) {
     }
 
     updateTrayPhysics(state, trayWheel, dtSec);
-    updateHoverTargets();
+    updateHoverTargets(nowMs);
 
-    if (state.twoHand.active) {
-      if (state.twoHand.bothPinching) {
+    if (state.twoHand.active && state.settings?.twoHandEnabled !== false) {
+      const expandingTwoHand =
+        state.twoHand.bothPinching ||
+        (state.twoHand.openSpreadActive && state.twoHand.expandProgress > 0.12);
+
+      if (expandingTwoHand) {
         const inter = state.interaction;
-        if (inter.mode !== 'idle' && performance.now() - inter.dragStartedAt < 450) {
+        if (inter.mode !== 'idle') {
+          const dragElapsed = performance.now() - inter.dragStartedAt;
+          let smallDrag = dragElapsed < 900;
           if (inter.mode === 'drag-node' && inter.dragNodeId) {
             const dragged = getNodeById(inter.dragNodeId);
-            if (dragged && !inter.spawnedFromTray) {
-              dragged.x = inter.dragStartX;
-              dragged.y = inter.dragStartY;
+            if (dragged) {
+              const distPx =
+                Math.hypot(dragged.x - inter.dragStartX, dragged.y - inter.dragStartY) *
+                state.camera.zoom;
+              if (state.twoHand.bothPinching ? dragElapsed < 900 : distPx < 70 && dragElapsed < 900) {
+                if (!inter.spawnedFromTray) {
+                  dragged.x = inter.dragStartX;
+                  dragged.y = inter.dragStartY;
+                }
+              } else {
+                smallDrag = false;
+              }
             }
           }
-          resetInteraction(inter);
+          if (smallDrag) {
+            resetInteraction(inter);
+          }
         }
+      }
 
+      if (state.twoHand.bothPinching || state.twoHand.openSpreadActive) {
         if (!lockedTwoHandNodeId) {
-          const hovered = findNodeUnderCentralCircle(state.twoHand.centerX, state.twoHand.centerY, 56);
+          const hovered = findTwoHandTargetNode(state.twoHand);
           lockedTwoHandNodeId = hovered ? hovered.id : null;
         }
         state.twoHand.targetNodeId = lockedTwoHandNodeId;
 
-        if (state.twoHand.justPinchedOut) {
+        const reopenCooldown = nowMs - state.hologram.closedAtMs < 550;
+        if (state.twoHand.justPinchedOut && !reopenCooldown) {
           const targetNode =
             (lockedTwoHandNodeId && getNodeById(lockedTwoHandNodeId)) ||
-            findNodeUnderCentralCircle(state.twoHand.centerX, state.twoHand.centerY, 64);
+            findTwoHandTargetNode(state.twoHand);
           if (targetNode) {
             audio.unlock();
             openHologram(targetNode);
           }
         }
-      } else {
-        lockedTwoHandNodeId = null;
-        const hovered = findNodeUnderCentralCircle(state.twoHand.centerX, state.twoHand.centerY, 48);
-        state.twoHand.targetNodeId = hovered ? hovered.id : null;
+      }
+
+      if (!expandingTwoHand && !state.hologram.active) {
+        if (!state.twoHand.openSpreadActive) {
+          lockedTwoHandNodeId = null;
+          const hovered = findTwoHandTargetNode(state.twoHand);
+          state.twoHand.targetNodeId = hovered ? hovered.id : null;
+        }
         handleInteractiveSensors(nowMs);
         handleGestures();
       }
@@ -1115,7 +1448,7 @@ function tick(nowMs) {
   requestAnimationFrame(tick);
 }
 
-resizeCanvas();
+applySettings(['canvasDprCap', 'glassHud', 'arBrightness']);
 window.addEventListener('resize', resizeCanvas);
 preloadHologramImages();
 tracker.init();

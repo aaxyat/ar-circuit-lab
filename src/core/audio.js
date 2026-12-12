@@ -6,6 +6,7 @@ export class AudioEngine {
     this.lastZapAt = 0;
     this.lastStormAt = 0;
     this.lastHoloTickAt = 0;
+    this.lastFlickAudioAt = 0;
   }
 
   setMuted(muted) {
@@ -220,5 +221,60 @@ export class AudioEngine {
     gain.connect(this.ctx.destination);
     osc.start(now);
     osc.stop(now + 0.05);
+  }
+
+  playHoloFlick(intensity = 0.6, nowMs = performance.now()) {
+    if (nowMs - this.lastFlickAudioAt < 180) return;
+    this.lastFlickAudioAt = nowMs;
+    if (!this._canPlay()) return;
+
+    const power = Math.max(0, Math.min(1, intensity));
+    const scale = 0.4 + power * 0.6;
+    const now = this.ctx.currentTime;
+    const dur = 0.16;
+
+    // Bandpass white-noise whoosh
+    const sampleCount = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+    const buffer = this.ctx.createBuffer(1, sampleCount, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.setValueAtTime(2.4, now);
+    filter.frequency.setValueAtTime(380, now);
+    filter.frequency.exponentialRampToValueAtTime(1100 + power * 650, now + dur);
+
+    const noiseGain = this.ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.001, now);
+    noiseGain.gain.linearRampToValueAtTime(0.055 * scale, now + 0.025);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(this.ctx.destination);
+    noise.start(now);
+    noise.stop(now + dur);
+
+    // Subtle Stark harmonic sweep
+    const osc = this.ctx.createOscillator();
+    const oscGain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(280, now);
+    osc.frequency.exponentialRampToValueAtTime(560 + power * 260, now + dur);
+
+    oscGain.gain.setValueAtTime(0.001, now);
+    oscGain.gain.linearRampToValueAtTime(0.04 * scale, now + 0.02);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    osc.connect(oscGain);
+    oscGain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + dur);
   }
 }
