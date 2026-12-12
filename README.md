@@ -2,6 +2,17 @@
 
 An exhibition-grade **AR Hand-Tracking Hardware & Network Simulator** built with **Vite**, **Vanilla ES Modules**, **HTML5 Canvas**, **MediaPipe HandLandmarker**, and **Three.js** — running **100% offline** with zero external network dependencies.
 
+## Screenshots
+
+### 3D Hologram Inspector
+![3D Hologram Inspector](docs/screenshots/hologram-inspector.jpg)
+
+### Mirror AR Mode & Guided Missions
+![Mirror AR Mode and Guided Missions](docs/screenshots/ar-guided-mission.jpg)
+
+### Fault Simulation & Overload Effects
+![Circuit Overload Simulation](docs/screenshots/circuit-overload.png)
+
 ## Features
 
 - **100% Offline Hand Tracking & Mirror AR Mode**: Uses local MediaPipe WASM and `hand_landmarker.task` assets (`public/mediapipe/`) with webcam mirroring, EMA smoothing, and full mouse/trackpad fallback.
