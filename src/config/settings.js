@@ -25,6 +25,9 @@ export const SYSTEM_PROFILES = {
     autoRotateHolo: true,
     arBrightness: 0.68,
     handSmoothing: 0.5,
+    crowdMinHandSize: 0.07,
+    operatorLockMode: 'double',
+    idleSleepMin: 2,
   },
   low: {
     label: 'Low-End',
@@ -44,6 +47,9 @@ export const SYSTEM_PROFILES = {
     autoRotateHolo: true,
     arBrightness: 0.68,
     handSmoothing: 0.5,
+    crowdMinHandSize: 0.07,
+    operatorLockMode: 'double',
+    idleSleepMin: 2,
   },
 };
 
@@ -65,6 +71,8 @@ const ALLOWED_TRACK_WIDTH = new Set([256, 320, 480]);
 const ALLOWED_CANVAS_DPR = new Set([1, 1.25, 1.5, 2]);
 const ALLOWED_HOLO_DPR = new Set([0.75, 1, 1.25, 2]);
 const ALLOWED_PARTICLES = new Set(['off', 'low', 'high']);
+const ALLOWED_LOCK_MODES = new Set(['off', 'single', 'double']);
+const ALLOWED_IDLE_SLEEP = new Set([0, 1, 2, 5]);
 
 export function createDefaultSettings(profile = 'high') {
   const key = profile === 'low' ? 'low' : 'high';
@@ -85,6 +93,9 @@ export function createDefaultSettings(profile = 'high') {
     autoRotateHolo: base.autoRotateHolo,
     arBrightness: base.arBrightness,
     handSmoothing: base.handSmoothing,
+    crowdMinHandSize: base.crowdMinHandSize,
+    operatorLockMode: base.operatorLockMode,
+    idleSleepMin: base.idleSleepMin,
   };
 }
 
@@ -137,6 +148,16 @@ function sanitizeSettings(raw) {
   }
   if (typeof raw.handSmoothing === 'number' && Number.isFinite(raw.handSmoothing)) {
     clean.handSmoothing = Math.max(0, Math.min(1, raw.handSmoothing));
+  }
+  if (typeof raw.crowdMinHandSize === 'number' && Number.isFinite(raw.crowdMinHandSize)) {
+    clean.crowdMinHandSize = Math.max(0, Math.min(0.16, raw.crowdMinHandSize));
+  }
+  if (ALLOWED_LOCK_MODES.has(raw.operatorLockMode)) {
+    clean.operatorLockMode = raw.operatorLockMode;
+  }
+  const sleepMin = Number(raw.idleSleepMin);
+  if (ALLOWED_IDLE_SLEEP.has(sleepMin)) {
+    clean.idleSleepMin = sleepMin;
   }
 
   clean.profile = detectMatchingProfile(clean);

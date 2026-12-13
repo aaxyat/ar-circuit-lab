@@ -98,26 +98,27 @@ export function getTrayScrollZoneDir(state, x, y) {
 }
 
 export function handleTrayHoverScroll(state, dtSec = 1 / 60) {
-  const cursor = state.cursor;
   state.tray.scrollZoneDir = 0;
   state.tray.palmFlickActive = false;
 
-  if (!cursor.visible || cursor.pinching || state.interaction.mode !== 'idle') {
-    return;
-  }
-
-  const dir = getTrayScrollZoneDir(state, cursor.x, cursor.y);
-  if (dir !== 0) {
-    state.tray.scrollZoneDir = dir;
-    state.tray.scrollY += dir * HOVER_SCROLL_SPEED * dtSec;
-    state.tray.targetScrollY = state.tray.scrollY;
-    state.tray.velocityY = 0;
-    clampTrayScroll(state);
+  const hands = state.hands || [state.cursor];
+  for (const h of hands) {
+    if (!h.visible || h.pinching || h.interaction.mode !== 'idle') continue;
+    const dir = getTrayScrollZoneDir(state, h.x, h.y);
+    if (dir !== 0) {
+      state.tray.scrollZoneDir = dir;
+      state.tray.scrollY += dir * HOVER_SCROLL_SPEED * dtSec;
+      state.tray.targetScrollY = state.tray.scrollY;
+      state.tray.velocityY = 0;
+      clampTrayScroll(state);
+      break;
+    }
   }
 }
 
 export function updateTrayPhysics(state, wheelDeltaY = 0, dtSec = 1 / 60) {
   const maxScroll = getMaxTrayScroll(state);
+  const hands = state.hands || [state.cursor];
 
   if (wheelDeltaY !== 0 && isPointInTray(state, state.cursor.x, state.cursor.y)) {
     state.tray.targetScrollY = Math.max(
@@ -127,7 +128,8 @@ export function updateTrayPhysics(state, wheelDeltaY = 0, dtSec = 1 / 60) {
     state.tray.velocityY = 0;
   }
 
-  if (state.tray.scrollZoneDir === 0 && state.interaction.mode !== 'tray-scroll') {
+  const anyScrolling = hands.some((h) => h.interaction.mode === 'tray-scroll');
+  if (state.tray.scrollZoneDir === 0 && !anyScrolling) {
     const diff = state.tray.targetScrollY - state.tray.scrollY;
     if (Math.abs(diff) > 0.25) {
       const ease = 1 - Math.pow(0.001, dtSec);
@@ -140,15 +142,15 @@ export function updateTrayPhysics(state, wheelDeltaY = 0, dtSec = 1 / 60) {
   clampTrayScroll(state);
 
   state.tray.hoveredIndex = -1;
-  if (
-    state.cursor.visible &&
-    state.interaction.mode === 'idle' &&
-    state.tray.scrollZoneDir === 0 &&
-    isPointInTray(state, state.cursor.x, state.cursor.y)
-  ) {
-    const card = getTrayCardAt(state, state.cursor.x, state.cursor.y);
-    if (card) {
-      state.tray.hoveredIndex = card.index;
+  if (state.tray.scrollZoneDir === 0) {
+    for (const h of hands) {
+      if (h.visible && h.interaction.mode === 'idle' && isPointInTray(state, h.x, h.y)) {
+        const card = getTrayCardAt(state, h.x, h.y);
+        if (card) {
+          state.tray.hoveredIndex = card.index;
+          break;
+        }
+      }
     }
   }
 }

@@ -12,6 +12,7 @@ export class SettingsController {
     this.el = elements;
     this.state = state;
     this.onSettingsChanged = options.onSettingsChanged || (() => {});
+    this.onRelockOperator = options.onRelockOperator || (() => {});
     this.open = false;
 
     this._bindEvents();
@@ -68,6 +69,8 @@ export class SettingsController {
     bindSelect(this.el.cameraRes, 'cameraRes', false);
     bindSelect(this.el.trackRate, 'trackingRateHz', true);
     bindSelect(this.el.trackWidth, 'trackingInputWidth', true);
+    bindSelect(this.el.operatorLock, 'operatorLockMode', false);
+    bindSelect(this.el.idleSleep, 'idleSleepMin', true);
 
     bindCheckbox(this.el.glow, 'glowEffects');
     bindCheckbox(this.el.glassHud, 'glassHud');
@@ -84,6 +87,15 @@ export class SettingsController {
     this.el.handSmoothing.addEventListener('input', (e) => {
       const val = Math.max(0, Math.min(1, Number(e.target.value) / 100));
       this._updateField('handSmoothing', val);
+    });
+
+    this.el.crowdSize.addEventListener('input', (e) => {
+      const val = Math.max(0, Math.min(0.16, Number(e.target.value) / 100));
+      this._updateField('crowdMinHandSize', val);
+    });
+
+    this.el.relockBtn.addEventListener('click', () => {
+      this.onRelockOperator();
     });
 
     this.el.resetBtn.addEventListener('click', () => {
@@ -155,6 +167,12 @@ export class SettingsController {
     this.el.valArBrightness.textContent = `${Math.round(s.arBrightness * 100)}%`;
     this.el.handSmoothing.value = String(Math.round(s.handSmoothing * 100));
     this.el.valHandSmoothing.textContent = `${Math.round(s.handSmoothing * 100)}%`;
+
+    this.el.operatorLock.value = s.operatorLockMode || 'double';
+    const crowdPct = Math.round((s.crowdMinHandSize ?? 0.07) * 100);
+    this.el.crowdSize.value = String(crowdPct);
+    this.el.valCrowdSize.textContent = crowdPct === 0 ? 'Off' : `${crowdPct}%`;
+    this.el.idleSleep.value = String(s.idleSleepMin ?? 2);
 
     this.el.twoHand.checked = Boolean(s.twoHandEnabled);
     this.el.holoRotate.checked = Boolean(s.autoRotateHolo);

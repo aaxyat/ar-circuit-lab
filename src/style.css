@@ -969,3 +969,53 @@ body.fx-glass-hud .holo-backdrop {
     font-size: 0.72rem;
   }
 }
+
+.sleep-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 14, 18, 0.84);
+  z-index: 35;
+}
+
+.sleep-overlay.hidden {
+  display: none;
+}
+
+.sleep-card {
+  width: min(380px, 90vw);
+  padding: 24px;
+  border-radius: 8px;
+  background: var(--chassis);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+
+.sleep-badge {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-family: 'SF Mono', ui-monospace, Menlo, monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--amber);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.sleep-card h2 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+
+.sleep-card p {
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+  margin-bottom: 16px;
+}

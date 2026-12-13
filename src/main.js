@@ -66,6 +66,24 @@ const btnCutFaults = document.getElementById('btn-cut-faults');
 const loadingOverlay = document.getElementById('loading-overlay');
 const loadingStatus = document.getElementById('loading-status');
 const btnMouseOnly = document.getElementById('btn-mouse-only');
+const sleepOverlay = document.getElementById('sleep-overlay');
+const btnWakeCamera = document.getElementById('btn-wake-camera');
+
+let lastActivityMs = performance.now();
+let preSleepViewMode = 'ar';
+
+function markUserActivity() {
+  lastActivityMs = performance.now();
+}
+
+async function wakeCameraFromSleep() {
+  if (!state.tracker.cameraSleeping) return;
+  lastActivityMs = performance.now();
+  const ok = await tracker.wakeCamera();
+  if (ok) {
+    setViewMode(preSleepViewMode || 'ar');
+  }
+}
 
 const audio = new AudioEngine();
 
@@ -148,6 +166,9 @@ function applySettings(changedKeys = []) {
   if (changedKeys.includes('cameraRes') && state.tracker.cameraActive) {
     tracker.applyCameraResolution();
   }
+  if (changedKeys.includes('operatorLockMode')) {
+    tracker.resetOperatorLock();
+  }
   if (s.particleDensity === 'off') {
     state.particles.length = 0;
   }
@@ -177,6 +198,11 @@ const settingsPanel = new SettingsController(
     valArBrightness: document.getElementById('val-ar-brightness'),
     handSmoothing: document.getElementById('set-hand-smoothing'),
     valHandSmoothing: document.getElementById('val-hand-smoothing'),
+    operatorLock: document.getElementById('set-operator-lock'),
+    crowdSize: document.getElementById('set-crowd-size'),
+    valCrowdSize: document.getElementById('val-crowd-size'),
+    idleSleep: document.getElementById('set-idle-sleep'),
+    relockBtn: document.getElementById('btn-relock-operator'),
     twoHand: document.getElementById('set-two-hand'),
     holoRotate: document.getElementById('set-holo-rotate'),
     liveSummary: document.getElementById('settings-live-summary'),
@@ -187,6 +213,11 @@ const settingsPanel = new SettingsController(
     onSettingsChanged: (changedKeys) => {
       audio.unlock();
       applySettings(changedKeys);
+    },
+    onRelockOperator: () => {
+      audio.unlock();
+      tracker.resetOperatorLock();
+      audio.playToggleClick(false);
     },
   }
 );
@@ -262,6 +293,26 @@ btnMouseOnly.addEventListener('click', () => {
   tracker.enableMouseFallback('Mouse mode');
 });
 
+btnWakeCamera?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  audio.unlock();
+  wakeCameraFromSleep();
+});
+
+for (const ev of ['pointermove', 'pointerdown', 'wheel', 'touchstart']) {
+  window.addEventListener(
+    ev,
+    () => {
+      markUserActivity();
+      if (state.tracker.cameraSleeping && ev !== 'pointermove') {
+        audio.unlock();
+        wakeCameraFromSleep();
+      }
+    },
+    { passive: true }
+  );
+}
+
 function getWorkspaceCenter() {
   return {
     x: (state.width - TRAY_WIDTH) / 2,
@@ -295,6 +346,12 @@ window.addEventListener('blur', () => {
 });
 
 window.addEventListener('keydown', (e) => {
+  markUserActivity();
+  if (state.tracker.cameraSleeping) {
+    audio.unlock();
+    wakeCameraFromSleep();
+    return;
+  }
   if (e.key === 'Shift') shiftHeld = true;
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
   if (e.key === 'Escape') {
@@ -306,6 +363,12 @@ window.addEventListener('keydown', (e) => {
       settingsPanel.setOpen(false);
       return;
     }
+  }
+  if (e.code === 'KeyL') {
+    audio.unlock();
+    tracker.resetOperatorLock();
+    audio.playToggleClick(false);
+    return;
   }
   if (e.code === 'KeyH') {
     if (state.hologram.active && !state.hologram.closing) {
@@ -487,7 +550,7 @@ function findNodeUnderCentralCircle(cx, cy, circleRadius = 48) {
 }
 
 let lockedTwoHandNodeId = null;
-let lastInspectHoverMs = 0;
+const lastInspectHoverMs = [0, 0];
 
 function getInspectButtonRect(node) {
   const def = COMPONENT_DEFS[node.type];
@@ -612,7 +675,11 @@ function openHologram(node) {
   settingsPanel.setOpen(false);
   const origin = worldToScreen(node.x, node.y);
   lockedTwoHandNodeId = null;
-  resetInteraction(state.interaction);
+  tracker.resetTwoHandCalipers?.();
+  for (const h of state.hands) {
+    resetInteraction(h.interaction);
+  }
+  state.wireSplice.active = false;
   resetHologramView();
   state.hologram.active = true;
   state.hologram.closing = false;
@@ -650,7 +717,10 @@ function pointInHudRect(rect, x, y, pad = 10) {
 
 function handleHologramInteraction(dtSec, wheelDeltaY = 0, nowMs = performance.now()) {
   const h = state.hologram;
-  const c = state.cursor;
+  const c =
+    state.hands.find((x) => x.visible && x.pinching) ||
+    state.hands.find((x) => x.visible) ||
+    state.cursor;
   const th = state.twoHand;
 
   h.closeHovered = c.visible && pointInHudRect(h.closeBtnRect, c.x, c.y);
@@ -715,7 +785,8 @@ function handleHologramInteraction(dtSec, wheelDeltaY = 0, nowMs = performance.n
     if (
       (h.targetZoom <= 0.72 &&
         (th.collapseDelta >= 68 || (th.distance <= 115 && th.collapseDelta >= 44))) ||
-      (h.targetZoom <= HOLO_COLLAPSE_ZOOM && th.collapseDelta >= 32)
+      (h.targetZoom <= HOLO_COLLAPSE_ZOOM && th.collapseDelta >= 32) ||
+      (h.targetZoom <= 1.15 && th.collapseDelta >= 85 && th.distance <= 125)
     ) {
       closeHologram();
     }
@@ -822,12 +893,12 @@ function handleHologramInteraction(dtSec, wheelDeltaY = 0, nowMs = performance.n
   }
 }
 
-function updateHoverTargets(nowMs = performance.now()) {
-  const c = state.cursor;
+function updateHoverTargetsForHand(c, nowMs = performance.now()) {
   c.hoveredPin = null;
   c.hoveredWireId = null;
   c.hoveredNodeId = null;
   c.hoveredInspectNodeId = null;
+  const idx = c.id || 0;
 
   if (!c.visible || isPointInTray(state, c.x, c.y)) {
     c.inspectButtonNodeId = null;
@@ -835,7 +906,7 @@ function updateHoverTargets(nowMs = performance.now()) {
     return;
   }
 
-  if (state.interaction.mode === 'idle' && c.inspectButtonNodeId && c.inspectButtonRect.w > 0) {
+  if (c.interaction.mode === 'idle' && c.inspectButtonNodeId && c.inspectButtonRect.w > 0) {
     const rect = c.inspectButtonRect;
     const pad = 10;
     const inspectNode = getNodeById(c.inspectButtonNodeId);
@@ -848,7 +919,7 @@ function updateHoverTargets(nowMs = performance.now()) {
     ) {
       c.inspectButtonRect = getInspectButtonRect(inspectNode);
       c.hoveredInspectNodeId = inspectNode.id;
-      lastInspectHoverMs = nowMs;
+      lastInspectHoverMs[idx] = nowMs;
       return;
     }
   }
@@ -874,17 +945,23 @@ function updateHoverTargets(nowMs = performance.now()) {
     if (node) {
       c.inspectButtonNodeId = node.id;
       c.inspectButtonRect = getInspectButtonRect(node);
-      lastInspectHoverMs = nowMs;
+      lastInspectHoverMs[idx] = nowMs;
       return;
     }
   }
 
   const prevNode = c.inspectButtonNodeId ? getNodeById(c.inspectButtonNodeId) : null;
-  if (prevNode && state.interaction.mode === 'idle' && nowMs - lastInspectHoverMs <= 280) {
+  if (prevNode && c.interaction.mode === 'idle' && nowMs - lastInspectHoverMs[idx] <= 280) {
     c.inspectButtonRect = getInspectButtonRect(prevNode);
   } else {
     c.inspectButtonNodeId = null;
     c.inspectButtonRect = { x: 0, y: 0, w: 0, h: 0 };
+  }
+}
+
+function updateHoverTargets(nowMs = performance.now()) {
+  for (const hand of state.hands) {
+    updateHoverTargetsForHand(hand, nowMs);
   }
 }
 
@@ -899,21 +976,22 @@ function handleInteractiveSensors(nowMs) {
     }
   }
 
-  const c = state.cursor;
-  if (!c.visible || c.pinching || c.fist || state.interaction.mode !== 'idle') return;
-  if (isPointInTray(state, c.x, c.y)) return;
+  for (const c of state.hands) {
+    if (!c.visible || c.pinching || c.fist || c.interaction.mode !== 'idle') continue;
+    if (isPointInTray(state, c.x, c.y)) continue;
 
-  const w = screenToWorld(c.x, c.y);
-  const hovered = findNodeAt(w.x, w.y);
-  if (!hovered) return;
+    const w = screenToWorld(c.x, c.y);
+    const hovered = findNodeAt(w.x, w.y);
+    if (!hovered) continue;
 
-  if (hovered.type === 'pir_sensor') {
-    if (!hovered.state.active) {
-      hovered.state.active = true;
-      state.dirtySimulation = true;
-      audio.playToggleClick(true);
+    if (hovered.type === 'pir_sensor') {
+      if (!hovered.state.active) {
+        hovered.state.active = true;
+        state.dirtySimulation = true;
+        audio.playToggleClick(true);
+      }
+      hovered.state.pirHoldUntil = nowMs + 1500;
     }
-    hovered.state.pirHoldUntil = nowMs + 1500;
   }
 }
 
@@ -967,9 +1045,8 @@ function commitWire(inter) {
   return false;
 }
 
-function handleGestures() {
-  const c = state.cursor;
-  const inter = state.interaction;
+function handleGesturesForHand(c, otherHand, nowMs) {
+  const inter = c.interaction;
   const w = screenToWorld(c.x, c.y);
 
   // Pure grab-drag-and-release wiring & interaction
@@ -992,6 +1069,7 @@ function handleGestures() {
         inter.dragOffsetY = 0;
         inter.dragStartX = node.x;
         inter.dragStartY = node.y;
+        inter.dragStartedAt = nowMs;
         inter.dragMoved = true;
         inter.spawnedFromTray = true;
         audio.playSnapClick();
@@ -1002,14 +1080,17 @@ function handleGestures() {
       }
     } else if (c.hoveredPin) {
       inter.mode = 'pull-wire';
-      inter.dragStartedAt = performance.now();
+      inter.dragStartedAt = nowMs;
       inter.wireStart = { ...c.hoveredPin };
       inter.snapTarget = null;
     } else if (c.hoveredWireId) {
       removeWire(c.hoveredWireId);
       audio.playWireDelete();
     } else if (c.hoveredNodeId) {
-      const node = getNodeById(c.hoveredNodeId);
+      const heldByOther =
+        otherHand?.interaction?.mode === 'drag-node' &&
+        otherHand.interaction.dragNodeId === c.hoveredNodeId;
+      const node = !heldByOther ? getNodeById(c.hoveredNodeId) : null;
       if (node) {
         inter.mode = 'drag-node';
         inter.dragNodeId = node.id;
@@ -1017,7 +1098,7 @@ function handleGestures() {
         inter.dragOffsetY = node.y - w.y;
         inter.dragStartX = node.x;
         inter.dragStartY = node.y;
-        inter.dragStartedAt = performance.now();
+        inter.dragStartedAt = nowMs;
         inter.dragMoved = false;
         inter.spawnedFromTray = false;
       }
@@ -1038,6 +1119,13 @@ function handleGestures() {
         moveDraggedNode(node, c, w, inter);
       }
     } else if (inter.mode === 'pull-wire' && inter.wireStart) {
+      // Keep wire anchored if the other hand moves that component simultaneously
+      const startNode = getNodeById(inter.wireStart.nodeId);
+      const livePin = startNode ? getPinWorldPos(startNode, inter.wireStart.pinId) : null;
+      if (livePin) {
+        inter.wireStart.x = livePin.x;
+        inter.wireStart.y = livePin.y;
+      }
       inter.snapTarget = findClosestPin(
         w.x,
         w.y,
@@ -1063,7 +1151,7 @@ function handleGestures() {
           if (def?.interactive) {
             node.state.active = !node.state.active;
             if (node.type === 'pir_sensor' && node.state.active) {
-              node.state.pirHoldUntil = performance.now() + 2000;
+              node.state.pirHoldUntil = nowMs + 2000;
             }
             state.dirtySimulation = true;
             audio.playToggleClick(node.state.active);
@@ -1080,6 +1168,73 @@ function handleGestures() {
       resetInteraction(inter);
     }
   }
+}
+
+function handleMidAirWireSplice(nowMs) {
+  const h0 = state.hands[0];
+  const h1 = state.hands[1];
+  const i0 = h0.interaction;
+  const i1 = h1.interaction;
+  const sp = state.wireSplice;
+
+  sp.active = false;
+  sp.canConnect = false;
+  sp.ready = false;
+
+  if (
+    !h0.visible ||
+    !h1.visible ||
+    i0.mode !== 'pull-wire' ||
+    i1.mode !== 'pull-wire' ||
+    !i0.wireStart ||
+    !i1.wireStart
+  ) {
+    return;
+  }
+
+  const dist = Math.hypot(h1.x - h0.x, h1.y - h0.y);
+  const midX = (h0.x + h1.x) * 0.5;
+  const midY = (h0.y + h1.y) * 0.5;
+  const canConnect = canConnectPins(
+    i0.wireStart.nodeId,
+    i0.wireStart.pinId,
+    i1.wireStart.nodeId,
+    i1.wireStart.pinId
+  );
+
+  sp.dist = dist;
+  sp.midX = midX;
+  sp.midY = midY;
+
+  if (dist <= 78) {
+    sp.active = true;
+    sp.canConnect = canConnect;
+    sp.ready = canConnect && dist <= 56;
+  }
+
+  if (canConnect && (dist <= 44 || (dist <= 78 && (h0.justReleased || h1.justReleased)))) {
+    const created = addWire(
+      i0.wireStart.nodeId,
+      i0.wireStart.pinId,
+      i1.wireStart.nodeId,
+      i1.wireStart.pinId
+    );
+    if (created) {
+      audio.playSnapClick();
+      sp.flashAtMs = nowMs;
+      sp.flashX = midX;
+      sp.flashY = midY;
+      sp.active = false;
+      resetInteraction(i0);
+      resetInteraction(i1);
+    }
+  }
+}
+
+function handleGestures(nowMs) {
+  handleMidAirWireSplice(nowMs);
+  handleGesturesForHand(state.hands[0], state.hands[1], nowMs);
+  handleGesturesForHand(state.hands[1], state.hands[0], nowMs);
 }
 
 function emitExplosionBurst(node) {
@@ -1251,6 +1406,7 @@ const hudCache = {
   hologramOpen: null,
   arActive: null,
   hologram3dVisible: null,
+  cameraSleeping: null,
 };
 
 function updateHudDom() {
@@ -1305,6 +1461,10 @@ function updateHudDom() {
       alertMessage.textContent = msg;
     }
   }
+  if (hudCache.cameraSleeping !== state.tracker.cameraSleeping) {
+    hudCache.cameraSleeping = state.tracker.cameraSleeping;
+    sleepOverlay?.classList.toggle('hidden', !state.tracker.cameraSleeping);
+  }
 }
 
 let lastFrameMs = performance.now();
@@ -1325,6 +1485,28 @@ function tick(nowMs) {
   }
 
   tracker.update(nowMs);
+  if (state.hands.some((h) => h.handDetected) || state.operatorLock.charging) {
+    lastActivityMs = nowMs;
+  }
+
+  const sleepMin = state.settings?.idleSleepMin ?? 2;
+  if (
+    sleepMin > 0 &&
+    state.tracker.cameraActive &&
+    !state.tracker.mouseOnly &&
+    !state.tracker.cameraSleeping &&
+    nowMs - lastActivityMs >= sleepMin * 60000
+  ) {
+    preSleepViewMode = state.viewMode;
+    tracker.sleepCamera();
+  }
+
+  if (state.operatorLock.justLocked) {
+    audio.unlock();
+    audio.playOperatorLock();
+  } else if (state.operatorLock.charging && state.operatorLock.progress > 0.05) {
+    audio.playLockTick(state.operatorLock.progress, nowMs);
+  }
   updateHologramAnimation(state, dtSec);
   const holoOpen = Boolean(state.hologram.active && !state.hologram.closing);
   if (hudCache.hologramOpen !== holoOpen) {
@@ -1367,71 +1549,38 @@ function tick(nowMs) {
     updateTrayPhysics(state, trayWheel, dtSec);
     updateHoverTargets(nowMs);
 
-    if (state.twoHand.active && state.settings?.twoHandEnabled !== false) {
-      const expandingTwoHand =
-        state.twoHand.bothPinching ||
-        (state.twoHand.openSpreadActive && state.twoHand.expandProgress > 0.12);
-
-      if (expandingTwoHand) {
-        const inter = state.interaction;
-        if (inter.mode !== 'idle') {
-          const dragElapsed = performance.now() - inter.dragStartedAt;
-          let smallDrag = dragElapsed < 900;
-          if (inter.mode === 'drag-node' && inter.dragNodeId) {
-            const dragged = getNodeById(inter.dragNodeId);
-            if (dragged) {
-              const distPx =
-                Math.hypot(dragged.x - inter.dragStartX, dragged.y - inter.dragStartY) *
-                state.camera.zoom;
-              if (state.twoHand.bothPinching ? dragElapsed < 900 : distPx < 70 && dragElapsed < 900) {
-                if (!inter.spawnedFromTray) {
-                  dragged.x = inter.dragStartX;
-                  dragged.y = inter.dragStartY;
-                }
-              } else {
-                smallDrag = false;
-              }
-            }
-          }
-          if (smallDrag) {
-            resetInteraction(inter);
-          }
-        }
+    const anyHandWorking = state.hands.some((h) => h.interaction.mode !== 'idle');
+    if (
+      state.twoHand.active &&
+      state.twoHand.bothPinching &&
+      !anyHandWorking &&
+      state.settings?.twoHandEnabled !== false
+    ) {
+      const lockedNode = lockedTwoHandNodeId ? getNodeById(lockedTwoHandNodeId) : null;
+      if (!lockedNode || state.twoHand.expandProgress < 0.25) {
+        const hovered = findTwoHandTargetNode(state.twoHand);
+        lockedTwoHandNodeId = hovered ? hovered.id : lockedNode ? lockedNode.id : null;
       }
+      state.twoHand.targetNodeId = lockedTwoHandNodeId;
 
-      if (state.twoHand.bothPinching || state.twoHand.openSpreadActive) {
-        if (!lockedTwoHandNodeId) {
-          const hovered = findTwoHandTargetNode(state.twoHand);
-          lockedTwoHandNodeId = hovered ? hovered.id : null;
+      const reopenCooldown = nowMs - state.hologram.closedAtMs < 550;
+      if (
+        (state.twoHand.justPinchedOut || state.twoHand.expandProgress >= 1) &&
+        !reopenCooldown
+      ) {
+        const targetNode =
+          (lockedTwoHandNodeId && getNodeById(lockedTwoHandNodeId)) ||
+          findTwoHandTargetNode(state.twoHand);
+        if (targetNode) {
+          audio.unlock();
+          openHologram(targetNode);
         }
-        state.twoHand.targetNodeId = lockedTwoHandNodeId;
-
-        const reopenCooldown = nowMs - state.hologram.closedAtMs < 550;
-        if (state.twoHand.justPinchedOut && !reopenCooldown) {
-          const targetNode =
-            (lockedTwoHandNodeId && getNodeById(lockedTwoHandNodeId)) ||
-            findTwoHandTargetNode(state.twoHand);
-          if (targetNode) {
-            audio.unlock();
-            openHologram(targetNode);
-          }
-        }
-      }
-
-      if (!expandingTwoHand && !state.hologram.active) {
-        if (!state.twoHand.openSpreadActive) {
-          lockedTwoHandNodeId = null;
-          const hovered = findTwoHandTargetNode(state.twoHand);
-          state.twoHand.targetNodeId = hovered ? hovered.id : null;
-        }
-        handleInteractiveSensors(nowMs);
-        handleGestures();
       }
     } else {
       lockedTwoHandNodeId = null;
       state.twoHand.targetNodeId = null;
       handleInteractiveSensors(nowMs);
-      handleGestures();
+      handleGestures(nowMs);
     }
   }
 

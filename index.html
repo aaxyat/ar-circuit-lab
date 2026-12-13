@@ -243,6 +243,41 @@
         </section>
 
         <section class="settings-section">
+          <h3 class="settings-section-title">Exhibition Crowd Guard</h3>
+
+          <div class="setting-row">
+            <label for="set-operator-lock">Operator Thumbs-Up Lock</label>
+            <select id="set-operator-lock" class="setting-select">
+              <option value="off">Off</option>
+              <option value="single">👍 1-Hand (1s hold)</option>
+              <option value="double">👍👍 2-Hands (1s hold)</option>
+            </select>
+          </div>
+
+          <div class="setting-slider-row">
+            <div class="setting-slider-head">
+              <label for="set-crowd-size">Min Hand Size (Proximity)</label>
+              <span id="val-crowd-size" class="setting-val">7%</span>
+            </div>
+            <input id="set-crowd-size" type="range" min="0" max="16" step="1" />
+          </div>
+
+          <div class="setting-row">
+            <label for="set-idle-sleep">Idle Camera Sleep</label>
+            <select id="set-idle-sleep" class="setting-select">
+              <option value="0">Off</option>
+              <option value="1">1 min</option>
+              <option value="2">2 min</option>
+              <option value="5">5 min</option>
+            </select>
+          </div>
+
+          <button id="btn-relock-operator" class="guide-btn" type="button">
+            Reset Operator Lock [L]
+          </button>
+        </section>
+
+        <section class="settings-section">
           <h3 class="settings-section-title">Hologram &amp; Gestures</h3>
 
           <label class="setting-toggle" for="set-two-hand">
@@ -274,11 +309,20 @@
     </div>
 
     <div id="gesture-hint" class="gesture-hint">
-      <span>Open hand aims</span>
+      <span>Open hands aim</span>
       <span class="hint-sep">/</span>
-      <span>Close fist to grab &amp; drag</span>
+      <span>Fists grab &amp; mid-air splice wires</span>
       <span class="hint-sep">/</span>
-      <span>Spread 2 hands or tap [3D] for hologram</span>
+      <span>☝️☝️ Two index fingers expand &amp; zoom hologram</span>
+    </div>
+
+    <div id="sleep-overlay" class="sleep-overlay hidden" role="dialog" aria-label="Camera sleeping">
+      <div class="sleep-card">
+        <span class="sleep-badge">POWER SAVE</span>
+        <h2>Camera Sleeping</h2>
+        <p>No operator detected — webcam powered down to save battery.</p>
+        <button id="btn-wake-camera" class="primary-btn" type="button">Wake Camera</button>
+      </div>
     </div>
 
     <div id="loading-overlay" class="loading-overlay">

@@ -10,6 +10,54 @@ export const MAX_ZOOM = 2.0;
 let nextNodeSeq = 1;
 let nextWireSeq = 1;
 
+export function createHandState(id = 0) {
+  return {
+    id,
+    x: 420,
+    y: 360,
+    palmY: 360,
+    visible: false,
+    pinching: false,
+    pinchReadiness: 0,
+    justPinched: false,
+    justReleased: false,
+    pointing: false,
+    multiPinching: false,
+    justMultiPinched: false,
+    justMultiReleased: false,
+    fist: false,
+    justFist: false,
+    justFistReleased: false,
+    handDetected: false,
+    source: id === 0 ? 'mouse' : 'hand',
+    hoveredNodeId: null,
+    hoveredPin: null, // { nodeId, pinId, x, y, dist }
+    hoveredWireId: null,
+    hoveredInspectNodeId: null,
+    inspectButtonNodeId: null,
+    inspectButtonRect: { x: 0, y: 0, w: 0, h: 0 },
+    interaction: {
+      mode: 'idle', // 'idle' | 'drag-node' | 'pull-wire' | 'tray-scroll'
+      dragNodeId: null,
+      dragOffsetX: 0,
+      dragOffsetY: 0,
+      dragStartX: 0,
+      dragStartY: 0,
+      dragStartedAt: 0,
+      dragMoved: false,
+      spawnedFromTray: false,
+      overTrash: false,
+      wireStart: null, // { nodeId, pinId, pinType, x, y }
+      snapTarget: null, // { nodeId, pinId, x, y }
+      pendingTrayCard: null,
+      trayScrollLastY: 0,
+    },
+  };
+}
+
+const hand0 = createHandState(0);
+const hand1 = createHandState(1);
+
 export const state = {
   width: 1280,
   height: 720,
@@ -40,51 +88,26 @@ export const state = {
     scrollZoneDir: 0, // -1 (up) | 0 | 1 (down)
   },
 
-  cursor: {
-    x: 420,
-    y: 360,
-    palmY: 360,
-    visible: false,
-    pinching: false,
-    pinchReadiness: 0, // 0..1 as thumb & index approach
-    justPinched: false,
-    justReleased: false,
-    multiPinching: false,
-    justMultiPinched: false,
-    justMultiReleased: false,
-    fist: false,
-    justFist: false,
-    justFistReleased: false,
-    handDetected: false,
-    source: 'mouse', // 'hand' | 'mouse'
-    hoveredNodeId: null,
-    hoveredPin: null, // { nodeId, pinId, x, y, dist }
-    hoveredWireId: null,
-    hoveredInspectNodeId: null,
-    inspectButtonNodeId: null,
-    inspectButtonRect: { x: 0, y: 0, w: 0, h: 0 },
-  },
+  hands: [hand0, hand1],
+  cursor: hand0,
+  interaction: hand0.interaction,
 
-  interaction: {
-    mode: 'idle', // 'idle' | 'drag-node' | 'pull-wire' | 'tray-scroll'
-    dragNodeId: null,
-    dragOffsetX: 0,
-    dragOffsetY: 0,
-    dragStartX: 0,
-    dragStartY: 0,
-    dragStartedAt: 0,
-    dragMoved: false,
-    spawnedFromTray: false,
-    overTrash: false,
-    wireStart: null, // { nodeId, pinId, pinType, x, y }
-    snapTarget: null, // { nodeId, pinId, x, y }
-    pendingTrayCard: null, // { index, def, startX, startY, startScrollY }
-    trayScrollLastY: 0,
+  wireSplice: {
+    active: false,
+    canConnect: false,
+    ready: false,
+    midX: 0,
+    midY: 0,
+    dist: 0,
+    flashAtMs: 0,
+    flashX: 0,
+    flashY: 0,
   },
 
   tracker: {
     ready: false,
     cameraActive: false,
+    cameraSleeping: false,
     mouseOnly: false,
     gesturesEnabled: true,
     statusText: 'Initializing…',
@@ -149,6 +172,19 @@ export const state = {
     zoomInHovered: false,
     resetBtnRect: { x: 0, y: 0, w: 0, h: 0 },
     resetHovered: false,
+  },
+
+  operatorLock: {
+    mode: 'double', // 'off' | 'single' | 'double'
+    locked: false,
+    progress: 0,
+    charging: false,
+    chargingHands: [], // [{ x, y, palmSpan, thumbsUp }]
+    lockedAtMs: 0,
+    lockOriginHands: [], // [{ x, y }]
+    lockedCount: 0,
+    idleRemainingMs: 0,
+    justLocked: false,
   },
 };
 
@@ -324,18 +360,23 @@ export function clearBoard() {
   state.particles = [];
   state.alerts = [];
   resetCamera();
-  state.interaction.mode = 'idle';
-  state.interaction.dragNodeId = null;
-  state.interaction.dragStartedAt = 0;
-  state.interaction.dragMoved = false;
-  state.interaction.spawnedFromTray = false;
-  state.interaction.overTrash = false;
-  state.interaction.wireStart = null;
-  state.interaction.snapTarget = null;
-  state.interaction.pendingTrayCard = null;
-  state.cursor.hoveredInspectNodeId = null;
-  state.cursor.inspectButtonNodeId = null;
-  state.cursor.inspectButtonRect = { x: 0, y: 0, w: 0, h: 0 };
+  for (const h of state.hands) {
+    h.interaction.mode = 'idle';
+    h.interaction.dragNodeId = null;
+    h.interaction.dragStartedAt = 0;
+    h.interaction.dragMoved = false;
+    h.interaction.spawnedFromTray = false;
+    h.interaction.overTrash = false;
+    h.interaction.wireStart = null;
+    h.interaction.snapTarget = null;
+    h.interaction.pendingTrayCard = null;
+    h.hoveredInspectNodeId = null;
+    h.inspectButtonNodeId = null;
+    h.inspectButtonRect = { x: 0, y: 0, w: 0, h: 0 };
+  }
+  state.wireSplice.active = false;
+  state.wireSplice.canConnect = false;
+  state.wireSplice.ready = false;
   state.hologram.active = false;
   state.hologram.closing = false;
   state.hologram.progress = 0;
@@ -358,7 +399,7 @@ export function getPinWorldPos(node, pinId) {
 }
 
 export function getTrashZoneRect(width = state.width, height = state.height) {
-  const expanded = state.interaction.overTrash;
+  const expanded = state.hands.some((h) => h.interaction.overTrash);
   const size = expanded ? 92 : 74;
   return {
     x: 18,

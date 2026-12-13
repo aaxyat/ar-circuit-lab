@@ -7,6 +7,7 @@ export class AudioEngine {
     this.lastStormAt = 0;
     this.lastHoloTickAt = 0;
     this.lastFlickAudioAt = 0;
+    this.lastLockTickAt = 0;
   }
 
   setMuted(muted) {
@@ -276,5 +277,50 @@ export class AudioEngine {
     oscGain.connect(this.ctx.destination);
     osc.start(now);
     osc.stop(now + dur);
+  }
+
+  playLockTick(progress = 0, nowMs = performance.now()) {
+    if (nowMs - this.lastLockTickAt < 180) return;
+    this.lastLockTickAt = nowMs;
+    if (!this._canPlay()) return;
+
+    const p = Math.max(0, Math.min(1, progress));
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(440 + p * 420, now);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.04, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.05);
+  }
+
+  playOperatorLock() {
+    if (!this._canPlay()) return;
+    const now = this.ctx.currentTime;
+    const notes = [523.25, 659.25, 1046.5];
+
+    for (let i = 0; i < notes.length; i++) {
+      const t0 = now + i * 0.065;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = i === notes.length - 1 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(notes[i], t0);
+
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(0.095, t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.24);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.25);
+    }
   }
 }

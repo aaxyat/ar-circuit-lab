@@ -97,6 +97,7 @@ export function renderScene(ctx, state, videoEl, time) {
     ctx.clearRect(0, 0, width, height);
     renderHologramOverlay(ctx, state, time);
     drawCursor(ctx, state);
+    drawOperatorLockOverlay(ctx, state, time);
     return;
   }
 
@@ -115,7 +116,7 @@ export function renderScene(ctx, state, videoEl, time) {
 
   drawWires(ctx, state, time);
 
-  if (state.interaction.mode === 'pull-wire' && state.interaction.wireStart) {
+  if (state.hands.some((h) => h.interaction.mode === 'pull-wire' && h.interaction.wireStart)) {
     drawActiveWirePreview(ctx, state, time);
   }
 
@@ -123,42 +124,47 @@ export function renderScene(ctx, state, videoEl, time) {
   drawParticles(ctx, state);
   ctx.restore();
 
+  drawWireSpliceIndicator(ctx, state, time);
   drawInspectButton(ctx, state);
   drawTray(ctx, state, time);
   drawTwoHandReticle(ctx, state, time);
   renderHologramOverlay(ctx, state, time);
   drawCursor(ctx, state);
+  drawOperatorLockOverlay(ctx, state, time);
 }
 
 function drawInspectButton(ctx, state) {
-  if (state.hologram.active || state.interaction.mode !== 'idle') return;
-  const nodeId = state.cursor.inspectButtonNodeId;
-  const rect = state.cursor.inspectButtonRect;
-  if (!nodeId || !rect || rect.w <= 0) return;
-
-  const isHovered = state.cursor.hoveredInspectNodeId === nodeId;
+  if (state.hologram.active) return;
   const glowOn = Boolean(state.settings?.glowEffects);
 
-  ctx.save();
-  if (glowOn && isHovered) {
-    ctx.shadowColor = '#22d3ee';
-    ctx.shadowBlur = 12;
-  }
-  ctx.beginPath();
-  ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 6);
-  ctx.fillStyle = isHovered ? 'rgba(34, 211, 238, 0.28)' : 'rgba(8, 22, 36, 0.92)';
-  ctx.fill();
-  ctx.lineWidth = isHovered ? 1.8 : 1.3;
-  ctx.strokeStyle = isHovered ? '#67e8f9' : 'rgba(34, 211, 238, 0.72)';
-  ctx.stroke();
-  ctx.shadowBlur = 0;
+  for (const h of state.hands) {
+    if (h.interaction.mode !== 'idle') continue;
+    const nodeId = h.inspectButtonNodeId;
+    const rect = h.inspectButtonRect;
+    if (!nodeId || !rect || rect.w <= 0) continue;
 
-  ctx.fillStyle = isHovered ? '#ffffff' : '#67e8f9';
-  ctx.font = '600 11px "IBM Plex Mono", ui-monospace, Menlo, monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('⤢ 3D', rect.x + rect.w * 0.5, rect.y + rect.h * 0.52);
-  ctx.restore();
+    const isHovered = h.hoveredInspectNodeId === nodeId;
+    ctx.save();
+    if (glowOn && isHovered) {
+      ctx.shadowColor = '#22d3ee';
+      ctx.shadowBlur = 12;
+    }
+    ctx.beginPath();
+    ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 6);
+    ctx.fillStyle = isHovered ? 'rgba(34, 211, 238, 0.28)' : 'rgba(8, 22, 36, 0.92)';
+    ctx.fill();
+    ctx.lineWidth = isHovered ? 1.8 : 1.3;
+    ctx.strokeStyle = isHovered ? '#67e8f9' : 'rgba(34, 211, 238, 0.72)';
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = isHovered ? '#ffffff' : '#67e8f9';
+    ctx.font = '600 11px "IBM Plex Mono", ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('⤢ 3D', rect.x + rect.w * 0.5, rect.y + rect.h * 0.52);
+    ctx.restore();
+  }
 }
 
 function drawBackground(ctx, state) {
@@ -253,8 +259,8 @@ function drawEmptyPrompt(ctx, state) {
 
 function drawTrashZone(ctx, state) {
   const tz = getTrashZoneRect(state.width, state.height);
-  const active = state.interaction.overTrash;
-  const dragging = state.interaction.mode === 'drag-node';
+  const active = state.hands.some((h) => h.interaction.overTrash);
+  const dragging = state.hands.some((h) => h.interaction.mode === 'drag-node');
 
   ctx.save();
   ctx.beginPath();
@@ -416,43 +422,108 @@ function drawWires(ctx, state, time) {
 }
 
 function drawActiveWirePreview(ctx, state, time) {
-  const start = state.interaction.wireStart;
-  const end = state.interaction.snapTarget || screenToWorld(state.cursor.x, state.cursor.y);
-  const curve = getWireCurvePoints(start.x, start.y, end.x, end.y);
+  const splice = state.wireSplice;
+  const spliceWorld =
+    splice.active && splice.canConnect ? screenToWorld(splice.midX, splice.midY) : null;
 
-  ctx.save();
-  ctx.setLineDash([7, 5]);
-  ctx.lineDashOffset = -(time * 0.04);
-  ctx.beginPath();
-  ctx.moveTo(curve.x1, curve.y1);
-  ctx.bezierCurveTo(curve.cx1, curve.cy1, curve.cx2, curve.cy2, curve.x2, curve.y2);
-  ctx.lineWidth = 3.2;
-  ctx.strokeStyle = state.interaction.snapTarget ? '#38d9a9' : '#f59e0b';
-  ctx.stroke();
-  ctx.restore();
+  for (const h of state.hands) {
+    const inter = h.interaction;
+    if (inter.mode !== 'pull-wire' || !inter.wireStart) continue;
+    const start = inter.wireStart;
+    const end = spliceWorld || inter.snapTarget || screenToWorld(h.x, h.y);
+    const curve = getWireCurvePoints(start.x, start.y, end.x, end.y);
+    const snapped = Boolean(inter.snapTarget || spliceWorld);
 
-  if (state.interaction.snapTarget) {
-    const snap = state.interaction.snapTarget;
     ctx.save();
+    ctx.setLineDash([7, 5]);
+    ctx.lineDashOffset = -(time * 0.04);
     ctx.beginPath();
-    ctx.arc(snap.x, snap.y, 16, 0, Math.PI * 2);
-    ctx.strokeStyle = '#38d9a9';
-    ctx.lineWidth = 2.5;
+    ctx.moveTo(curve.x1, curve.y1);
+    ctx.bezierCurveTo(curve.cx1, curve.cy1, curve.cx2, curve.cy2, curve.x2, curve.y2);
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = snapped ? '#38d9a9' : h.id === 1 ? '#67e8f9' : '#f59e0b';
     ctx.stroke();
     ctx.restore();
+
+    if (inter.snapTarget && !spliceWorld) {
+      const snap = inter.snapTarget;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(snap.x, snap.y, 16, 0, Math.PI * 2);
+      ctx.strokeStyle = '#38d9a9';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 }
 
+function drawWireSpliceIndicator(ctx, state, timeMs) {
+  const sp = state.wireSplice;
+  const glowOn = Boolean(state.settings?.glowEffects);
+
+  // Expanding weld confirmation burst after two mid-air wires snap together
+  const flashAge = timeMs - (sp.flashAtMs || 0);
+  if (sp.flashAtMs > 0 && flashAge >= 0 && flashAge <= 450) {
+    const u = flashAge / 450;
+    const ease = 1 - Math.pow(1 - u, 3);
+    const alpha = 1 - u;
+    ctx.save();
+    if (glowOn) {
+      ctx.shadowColor = '#38d9a9';
+      ctx.shadowBlur = 14 * alpha;
+    }
+    ctx.strokeStyle = `rgba(56, 217, 169, ${0.95 * alpha})`;
+    ctx.lineWidth = 3 * alpha;
+    ctx.beginPath();
+    ctx.arc(sp.flashX, sp.flashY, 14 + ease * 54, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (!sp.active) return;
+
+  const col = sp.canConnect ? '#38d9a9' : '#ef4444';
+  const pulse = 0.5 + 0.5 * Math.sin(timeMs * 0.012);
+  const ringR = sp.ready ? 22 + pulse * 5 : 28;
+
+  ctx.save();
+  if (glowOn) {
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 12;
+  }
+  ctx.beginPath();
+  ctx.arc(sp.midX, sp.midY, ringR, 0, Math.PI * 2);
+  ctx.fillStyle = sp.canConnect ? 'rgba(16, 185, 129, 0.16)' : 'rgba(239, 68, 68, 0.16)';
+  ctx.fill();
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = col;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = col;
+  ctx.font = '700 10.5px "IBM Plex Mono", ui-monospace, Menlo, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(
+    sp.canConnect ? (sp.ready ? 'WELDING WIRE…' : 'SNAP TO CONNECT') : 'INCOMPATIBLE PINS',
+    sp.midX,
+    sp.midY - ringR - 10
+  );
+  ctx.restore();
+}
+
 function drawComponents(ctx, state, time) {
-  const pullingWire = state.interaction.mode === 'pull-wire';
+  const pullingHands = state.hands.filter(
+    (h) => h.interaction.mode === 'pull-wire' && h.interaction.wireStart
+  );
   const glowOn = Boolean(state.settings?.glowEffects);
 
   for (const node of state.nodes) {
     const def = COMPONENT_DEFS[node.type];
     if (!def) continue;
     const cat = CATEGORIES[def.category];
-    const isHovered = state.cursor.hoveredNodeId === node.id;
-    const isDragged = state.interaction.dragNodeId === node.id;
+    const isHovered = state.hands.some((h) => h.hoveredNodeId === node.id);
+    const isDragged = state.hands.some((h) => h.interaction.dragNodeId === node.id);
     const hasFault = node.sim.shorted || node.sim.overload || node.sim.broadcastStorm;
 
     ctx.save();
@@ -574,24 +645,24 @@ function drawComponents(ctx, state, time) {
       const px = node.x + pin.dx;
       const py = node.y + pin.dy;
       const pinColor = getPinColor(pin.kind);
-      const isHoveredPin =
-        state.cursor.hoveredPin &&
-        state.cursor.hoveredPin.nodeId === node.id &&
-        state.cursor.hoveredPin.pinId === pin.id;
-      const isSnapTarget =
-        state.interaction.snapTarget &&
-        state.interaction.snapTarget.nodeId === node.id &&
-        state.interaction.snapTarget.pinId === pin.id;
+      const isHoveredPin = state.hands.some(
+        (h) => h.hoveredPin && h.hoveredPin.nodeId === node.id && h.hoveredPin.pinId === pin.id
+      );
+      const isSnapTarget = state.hands.some(
+        (h) =>
+          h.interaction.snapTarget &&
+          h.interaction.snapTarget.nodeId === node.id &&
+          h.interaction.snapTarget.pinId === pin.id
+      );
 
-      const isCandidateTarget =
-        pullingWire &&
-        state.interaction.wireStart &&
+      const isCandidateTarget = pullingHands.some((h) =>
         canConnectPins(
-          state.interaction.wireStart.nodeId,
-          state.interaction.wireStart.pinId,
+          h.interaction.wireStart.nodeId,
+          h.interaction.wireStart.pinId,
           node.id,
           pin.id
-        );
+        )
+      );
 
       if (isCandidateTarget) {
         const pulse = 0.5 + 0.5 * Math.sin(time * 0.009);
@@ -658,76 +729,344 @@ function drawParticles(ctx, state) {
 }
 
 function drawCursor(ctx, state) {
-  const c = state.cursor;
-  if (!c.visible) return;
-
-  ctx.save();
-  const wiringOpen = state.interaction.mode === 'pull-wire' && !c.pinching;
-  const scrollingTray = !c.pinching && state.tray.scrollZoneDir !== 0;
-  const radius = c.pinching ? 10 : 16;
-  const color = c.pinching
-    ? '#f59e0b'
-    : wiringOpen
-    ? '#38d9a9'
-    : scrollingTray
-    ? '#f59e0b'
-    : '#eceef1';
-
-  // Precision reticle ring
-  if (state.settings?.glowEffects) {
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 8;
-  }
-  ctx.beginPath();
-  ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = c.pinching || wiringOpen ? 2.5 : 1.5;
-  ctx.stroke();
-  ctx.shadowBlur = 0;
-
-  // Radial readiness arc as fingers close into a fist
-  if (!c.pinching && c.pinchReadiness > 0.08) {
-    ctx.beginPath();
-    ctx.arc(
-      c.x,
-      c.y,
-      radius + 4,
-      -Math.PI / 2,
-      -Math.PI / 2 + Math.PI * 2 * c.pinchReadiness
-    );
-    ctx.strokeStyle = '#f59e0b';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
+  if (state.twoHand.active && state.twoHand.bothPinching) {
+    return;
   }
 
-  // Center crosshair ticks
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(c.x - 4, c.y);
-  ctx.lineTo(c.x + 4, c.y);
-  ctx.moveTo(c.x, c.y - 4);
-  ctx.lineTo(c.x, c.y + 4);
-  ctx.stroke();
+  for (const c of state.hands) {
+    if (!c.visible) continue;
 
-  if (c.source === 'hand' || wiringOpen) {
-    const label = c.pinching
-      ? 'Grab'
-      : wiringOpen
-      ? 'Wire'
-      : scrollingTray
-      ? 'Scroll'
-      : 'Open';
-    ctx.fillStyle = c.pinching
-      ? '#f59e0b'
+    ctx.save();
+    const isSecondary = c.id === 1;
+    const wiringOpen = c.interaction.mode === 'pull-wire' && !c.pinching;
+    const scrollingTray = !c.pinching && state.tray.scrollZoneDir !== 0;
+    const radius = c.pinching ? 10 : 16;
+    const baseOpenColor = isSecondary ? '#67e8f9' : '#eceef1';
+    const baseGrabColor = isSecondary ? '#22d3ee' : '#f59e0b';
+    const color = c.pinching
+      ? baseGrabColor
       : wiringOpen
       ? '#38d9a9'
       : scrollingTray
       ? '#f59e0b'
-      : '#8b949e';
-    ctx.font = '500 10px ui-monospace, Menlo, monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText(label, c.x + 22, c.y + 4);
+      : baseOpenColor;
+
+    // Precision reticle ring
+    if (state.settings?.glowEffects) {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 8;
+    }
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = c.pinching || wiringOpen ? 2.5 : 1.5;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Radial readiness arc as fingers close into a fist
+    if (!c.pinching && c.pinchReadiness > 0.08) {
+      ctx.beginPath();
+      ctx.arc(
+        c.x,
+        c.y,
+        radius + 4,
+        -Math.PI / 2,
+        -Math.PI / 2 + Math.PI * 2 * c.pinchReadiness
+      );
+      ctx.strokeStyle = baseGrabColor;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+    }
+
+    // Center crosshair ticks
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(c.x - 4, c.y);
+    ctx.lineTo(c.x + 4, c.y);
+    ctx.moveTo(c.x, c.y - 4);
+    ctx.lineTo(c.x, c.y + 4);
+    ctx.stroke();
+
+    if (c.source === 'hand' || wiringOpen) {
+      const label = c.pinching
+        ? 'Grab'
+        : wiringOpen
+        ? 'Wire'
+        : scrollingTray
+        ? 'Scroll'
+        : 'Open';
+      ctx.fillStyle = c.pinching
+        ? baseGrabColor
+        : wiringOpen
+        ? '#38d9a9'
+        : scrollingTray
+        ? '#f59e0b'
+        : isSecondary
+        ? '#67e8f9'
+        : '#8b949e';
+      ctx.font = '500 10px ui-monospace, Menlo, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(label, c.x + 22, c.y + 4);
+    }
+    ctx.restore();
   }
+}
+
+function drawOperatorLockOverlay(ctx, state, timeMs) {
+  if (!state.tracker.cameraActive || state.tracker.mouseOnly || !state.tracker.gesturesEnabled) {
+    return;
+  }
+  const ol = state.operatorLock;
+  if (!ol || ol.mode === 'off') return;
+
+  const { width } = state;
+  const glowOn = Boolean(state.settings?.glowEffects);
+  const hasAlert = state.alerts && state.alerts.length > 0;
+  const bannerY = hasAlert ? HUD_HEIGHT + 62 : HUD_HEIGHT + 16;
+
+  ctx.save();
+
+  if (!ol.locked) {
+    const pct = Math.round(ol.progress * 100);
+    const pillColor = ol.progress > 0.7 ? '#38d9a9' : '#22d3ee';
+    const text = ol.charging
+      ? `LOCKING OPERATOR  ${pct}%`
+      : ol.mode === 'double'
+      ? 'OPERATOR STANDBY  //  Hold 👍👍 for 1s to claim control'
+      : 'OPERATOR STANDBY  //  Hold 👍 for 1s to claim control';
+
+    ctx.font = '600 11.5px "IBM Plex Mono", ui-monospace, Menlo, monospace';
+    const textW = ctx.measureText(text).width;
+    const pillW = Math.min(width - 320, Math.max(280, textW + 36));
+    const pillH = ol.charging ? 34 : 28;
+    const pillX = (width - pillW) * 0.5;
+
+    if (glowOn && ol.charging) {
+      ctx.shadowColor = pillColor;
+      ctx.shadowBlur = 12;
+    }
+    ctx.beginPath();
+    ctx.roundRect(pillX, bannerY, pillW, pillH, 7);
+    ctx.fillStyle = 'rgba(11, 18, 28, 0.90)';
+    ctx.fill();
+    ctx.lineWidth = ol.charging ? 1.6 : 1.1;
+    ctx.strokeStyle = ol.charging ? pillColor : 'rgba(56, 189, 248, 0.45)';
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = ol.charging ? pillColor : '#bae6fd';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, width * 0.5, bannerY + (ol.charging ? 14 : 14.5));
+
+    if (ol.charging) {
+      const barPad = 10;
+      const barW = (pillW - barPad * 2) * ol.progress;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.fillRect(pillX + barPad, bannerY + pillH - 7, pillW - barPad * 2, 3);
+      ctx.fillStyle = pillColor;
+      ctx.fillRect(pillX + barPad, bannerY + pillH - 7, barW, 3);
+    }
+
+    const hands = ol.chargingHands || [];
+    const thumbsHands = hands.filter((h) => h.thumbsUp);
+
+    if (ol.mode === 'double' && thumbsHands.length >= 2) {
+      const a = thumbsHands[0];
+      const b = thumbsHands[1];
+      ctx.save();
+      ctx.setLineDash([7, 6]);
+      ctx.lineDashOffset = -timeMs * 0.06;
+      ctx.strokeStyle = pillColor;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const mx = (a.x + b.x) * 0.5;
+      const my = (a.y + b.y) * 0.5;
+      ctx.translate(mx, my);
+      ctx.rotate(timeMs * 0.003);
+      ctx.strokeStyle = pillColor;
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(-9, -9, 18, 18);
+      ctx.restore();
+    }
+
+    for (const hand of hands) {
+      if (hand.thumbsUp) {
+        const r = 46 - ol.progress * 10;
+        const rot = timeMs * 0.004;
+
+        ctx.save();
+        if (glowOn) {
+          ctx.shadowColor = pillColor;
+          ctx.shadowBlur = 12;
+        }
+        // Rotating dashed inner scanner ring
+        ctx.setLineDash([8, 6]);
+        ctx.strokeStyle = ol.charging ? 'rgba(103, 232, 249, 0.72)' : 'rgba(56, 189, 248, 0.5)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(hand.x, hand.y, r - 8, rot, rot + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Circular 1s hold progress arc
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(hand.x, hand.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (ol.progress > 0.02) {
+          ctx.strokeStyle = pillColor;
+          ctx.lineWidth = 3.4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(hand.x, hand.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ol.progress);
+          ctx.stroke();
+        }
+        ctx.shadowBlur = 0;
+
+        // 4 Stark corner lock ticks
+        const box = r + 7;
+        const tick = 8;
+        ctx.strokeStyle = pillColor;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(hand.x - box, hand.y - box + tick);
+        ctx.lineTo(hand.x - box, hand.y - box);
+        ctx.lineTo(hand.x - box + tick, hand.y - box);
+        ctx.moveTo(hand.x + box - tick, hand.y - box);
+        ctx.lineTo(hand.x + box, hand.y - box);
+        ctx.lineTo(hand.x + box, hand.y - box + tick);
+        ctx.moveTo(hand.x + box, hand.y + box - tick);
+        ctx.lineTo(hand.x + box, hand.y + box);
+        ctx.lineTo(hand.x + box - tick, hand.y + box);
+        ctx.moveTo(hand.x - box + tick, hand.y + box);
+        ctx.lineTo(hand.x - box, hand.y + box);
+        ctx.lineTo(hand.x - box, hand.y + box - tick);
+        ctx.stroke();
+
+        const tag =
+          ol.mode === 'double' && thumbsHands.length < 2
+            ? '👍 1/2 — RAISE SECOND THUMB'
+            : `👍 LOCKING ${pct}%`;
+        ctx.fillStyle = pillColor;
+        ctx.font = '600 10.5px ui-monospace, Menlo, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(tag, hand.x, hand.y - r - 12);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.setLineDash([4, 5]);
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(hand.x, hand.y, 26, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.85)';
+        ctx.font = '600 10px ui-monospace, Menlo, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('👍 HOLD THUMBS UP', hand.x, hand.y - 34);
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+    return;
+  }
+
+  // Lock-In Shockwave Burst Animation (1.2s)
+  const lockAge = timeMs - (ol.lockedAtMs || 0);
+  if (ol.lockedAtMs > 0 && lockAge >= 0 && lockAge <= 1200) {
+    const u = lockAge / 1200;
+    const easeOut = 1 - Math.pow(1 - u, 3);
+    const fade = 1 - Math.max(0, (u - 0.55) / 0.45);
+
+    for (const pt of ol.lockOriginHands || []) {
+      const r1 = 22 + easeOut * 125;
+      const r2 = 16 + easeOut * 82;
+
+      ctx.save();
+      if (glowOn) {
+        ctx.shadowColor = '#38d9a9';
+        ctx.shadowBlur = 14 * fade;
+      }
+      ctx.strokeStyle = `rgba(56, 217, 169, ${0.88 * fade})`;
+      ctx.lineWidth = Math.max(0.8, 3 * fade);
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, r1, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(103, 232, 249, ${0.8 * fade})`;
+      ctx.lineWidth = Math.max(0.6, 2 * fade);
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, r2, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 8 radial energy tick flares
+      ctx.strokeStyle = `rgba(103, 232, 249, ${0.9 * fade})`;
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI * 2 * i) / 8 + u * 0.4;
+        const inner = r2;
+        const outer = r2 + 16 * fade;
+        ctx.beginPath();
+        ctx.moveTo(pt.x + Math.cos(a) * inner, pt.y + Math.sin(a) * inner);
+        ctx.lineTo(pt.x + Math.cos(a) * outer, pt.y + Math.sin(a) * outer);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    const bannerText = 'OPERATOR LOCKED  //  CONTROL ACTIVE';
+    ctx.font = '700 12px "IBM Plex Mono", ui-monospace, Menlo, monospace';
+    const bw = ctx.measureText(bannerText).width + 44;
+    const bh = 32;
+    const bx = (width - bw) * 0.5;
+    ctx.save();
+    if (glowOn) {
+      ctx.shadowColor = '#38d9a9';
+      ctx.shadowBlur = 14 * fade;
+    }
+    ctx.beginPath();
+    ctx.roundRect(bx, bannerY, bw, bh, 7);
+    ctx.fillStyle = `rgba(10, 28, 26, ${0.9 * fade})`;
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = `rgba(56, 217, 169, ${0.92 * fade})`;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = `rgba(167, 243, 208, ${0.98 * fade})`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(bannerText, width * 0.5, bannerY + bh * 0.5);
+    ctx.restore();
+  } else if (ol.idleRemainingMs > 0 && ol.idleRemainingMs < 2400) {
+    const secs = (ol.idleRemainingMs / 1000).toFixed(1);
+    const pauseText = `OPERATOR PAUSED · Unlocking in ${secs}s`;
+    ctx.font = '600 11px "IBM Plex Mono", ui-monospace, Menlo, monospace';
+    const pw = ctx.measureText(pauseText).width + 28;
+    const px = (width - pw) * 0.5;
+    ctx.beginPath();
+    ctx.roundRect(px, bannerY, pw, 26, 6);
+    ctx.fillStyle = 'rgba(24, 20, 12, 0.88)';
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.72)';
+    ctx.stroke();
+    ctx.fillStyle = '#fbbf24';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(pauseText, width * 0.5, bannerY + 13);
+  }
+
   ctx.restore();
 }

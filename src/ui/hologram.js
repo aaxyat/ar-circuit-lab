@@ -1001,67 +1001,75 @@ export function renderHologramOverlay(ctx, state, timeMs) {
   ctx.font = '500 10.5px ui-monospace, Menlo, monospace';
   ctx.textAlign = 'right';
   ctx.fillText(
-    'Drag or air-flick: fast spin  /  2-Hand pinch: zoom & twist  /  2 hands together: close  /  R: reset',
+    '1-Hand flick/drag: spin  /  ☝️☝️ 2 Index fingers: zoom, roll & close  /  R: reset',
     panelX + panelW - 16,
     panelY + panelH - 11
   );
 
-  // Two-hand Iron Man laser caliper overlay when both hands are visible inside hologram
+  // Two-Index-Finger Iron Man touchscreen caliper overlay inside hologram
   const th = state.twoHand;
-  if (th.active && !h.closing) {
+  if (th.active && th.bothPinching && !h.closing) {
     for (const hand of [th.handA, th.handB]) {
       ctx.beginPath();
-      ctx.arc(hand.x, hand.y, hand.pinching ? 13 : 18, 0, Math.PI * 2);
-      ctx.strokeStyle = hand.pinching ? hexToRgba('#67e8f9', 0.94 * alphaScale) : 'rgba(148, 163, 184, 0.55)';
-      ctx.lineWidth = hand.pinching ? 2 : 1.2;
+      ctx.arc(hand.x, hand.y, 16, 0, Math.PI * 2);
+      ctx.strokeStyle = hexToRgba('#22d3ee', 0.45 * alphaScale);
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(hand.x, hand.y, 9, 0, Math.PI * 2);
+      ctx.strokeStyle = hexToRgba('#67e8f9', 0.95 * alphaScale);
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(hand.x, hand.y, 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+    }
+
+    const collapsing = h.targetZoom <= 0.72 || (h.targetZoom <= 1.15 && th.pinchInProgress >= 0.45);
+    const caliperColor = collapsing ? '#f59e0b' : '#22d3ee';
+    ctx.setLineDash([6, 6]);
+    ctx.lineDashOffset = -timeMs * 0.05;
+    ctx.strokeStyle = hexToRgba(caliperColor, 0.85 * alphaScale);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(th.handA.x, th.handA.y);
+    ctx.lineTo(th.handB.x, th.handB.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const caliperR = 20 + Math.min(18, th.distance * 0.04);
+    ctx.beginPath();
+    ctx.arc(th.centerX, th.centerY, caliperR, 0, Math.PI * 2);
+    ctx.strokeStyle = hexToRgba(caliperColor, collapsing ? 0.35 * alphaScale : 0.65 * alphaScale);
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    if (collapsing && th.pinchInProgress > 0.04) {
+      ctx.beginPath();
+      ctx.arc(
+        th.centerX,
+        th.centerY,
+        caliperR,
+        -Math.PI / 2,
+        -Math.PI / 2 + Math.PI * 2 * th.pinchInProgress
+      );
+      ctx.strokeStyle = hexToRgba('#f59e0b', 0.96 * alphaScale);
+      ctx.lineWidth = 3.2;
       ctx.stroke();
     }
 
-    const showOpenCollapseCaliper = th.openCollapseActive && th.pinchInProgress > 0.08;
-    if (th.bothPinching || showOpenCollapseCaliper) {
-      const collapsing = showOpenCollapseCaliper || (th.bothPinching && h.targetZoom <= 0.72);
-      const caliperColor = collapsing ? '#f59e0b' : '#22d3ee';
-      ctx.setLineDash([6, 6]);
-      ctx.lineDashOffset = -timeMs * 0.05;
-      ctx.strokeStyle = hexToRgba(caliperColor, 0.85 * alphaScale);
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(th.handA.x, th.handA.y);
-      ctx.lineTo(th.handB.x, th.handB.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      const caliperR = 20 + Math.min(18, th.distance * 0.04);
-      ctx.beginPath();
-      ctx.arc(th.centerX, th.centerY, caliperR, 0, Math.PI * 2);
-      ctx.strokeStyle = hexToRgba(caliperColor, collapsing ? 0.35 * alphaScale : 0.65 * alphaScale);
-      ctx.lineWidth = 1.8;
-      ctx.stroke();
-
-      if (collapsing && th.pinchInProgress > 0.04) {
-        ctx.beginPath();
-        ctx.arc(
-          th.centerX,
-          th.centerY,
-          caliperR,
-          -Math.PI / 2,
-          -Math.PI / 2 + Math.PI * 2 * th.pinchInProgress
-        );
-        ctx.strokeStyle = hexToRgba('#f59e0b', 0.96 * alphaScale);
-        ctx.lineWidth = 3.2;
-        ctx.stroke();
-      }
-
-      const statusTxt = collapsing
-        ? th.pinchInProgress > 0.08
-          ? `CLOSING ${Math.round(th.pinchInProgress * 100)}%`
-          : 'PINCH IN TO CLOSE'
-        : `SCALE x${h.zoom.toFixed(2)}  /  ROLL ${rollDeg >= 0 ? '+' : ''}${rollDeg}°`;
-      ctx.fillStyle = caliperColor;
-      ctx.font = '600 10.5px ui-monospace, Menlo, monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(statusTxt, th.centerX, th.centerY - caliperR - 10);
-    }
+    const statusTxt = collapsing
+      ? th.pinchInProgress > 0.08
+        ? `CLOSING ${Math.round(th.pinchInProgress * 100)}%`
+        : 'BRING ☝️☝️ TOGETHER TO CLOSE'
+      : `SCALE x${h.zoom.toFixed(2)}  /  ROLL ${rollDeg >= 0 ? '+' : ''}${rollDeg}°`;
+    ctx.fillStyle = caliperColor;
+    ctx.font = '600 10.5px ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(statusTxt, th.centerX, th.centerY - caliperR - 10);
   }
 
   ctx.restore();
@@ -1069,23 +1077,33 @@ export function renderHologramOverlay(ctx, state, timeMs) {
 
 export function drawTwoHandReticle(ctx, state, timeMs) {
   const th = state.twoHand;
-  if (!th.active || state.hologram.active) return;
+  if (!th.active || !th.bothPinching || state.hologram.active) return;
 
   ctx.save();
-  const hands = [th.handA, th.handB];
-  for (const hand of hands) {
+  // Virtual touchscreen fingertip ripple rings on index tips lm[8]
+  for (const hand of [th.handA, th.handB]) {
     ctx.beginPath();
-    ctx.arc(hand.x, hand.y, hand.pinching ? 13 : 18, 0, Math.PI * 2);
-    ctx.strokeStyle = hand.pinching ? 'rgba(34, 211, 238, 0.92)' : 'rgba(148, 163, 184, 0.55)';
-    ctx.lineWidth = hand.pinching ? 2 : 1.2;
+    ctx.arc(hand.x, hand.y, 17, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.42)';
+    ctx.lineWidth = 1.4;
     ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(hand.x, hand.y, 9, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(103, 232, 249, 0.95)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(hand.x, hand.y, 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
   }
 
-  // Always show connecting tether and central aiming circle whenever two hands are in view
   ctx.setLineDash([6, 6]);
   ctx.lineDashOffset = -timeMs * 0.05;
-  ctx.strokeStyle = th.bothPinching ? 'rgba(34, 211, 238, 0.85)' : 'rgba(34, 211, 238, 0.42)';
-  ctx.lineWidth = th.bothPinching ? 1.8 : 1.2;
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
   ctx.moveTo(th.handA.x, th.handA.y);
   ctx.lineTo(th.handB.x, th.handB.y);
@@ -1094,21 +1112,16 @@ export function drawTwoHandReticle(ctx, state, timeMs) {
 
   const targetedNode = th.targetNodeId ? getNodeById(th.targetNodeId) : null;
   const targetedDef = targetedNode ? COMPONENT_DEFS[targetedNode.type] : null;
-  const activeSpread = th.bothPinching || th.openSpreadActive;
-  const radius = activeSpread ? 24 + th.expandProgress * 18 : 24;
+  const radius = 24 + th.expandProgress * 18;
 
-  // Central aiming / expansion circle
+  // Central holographic iris ring
   ctx.beginPath();
   ctx.arc(th.centerX, th.centerY, radius, 0, Math.PI * 2);
-  ctx.strokeStyle = th.bothPinching
-    ? 'rgba(34, 211, 238, 0.42)'
-    : targetedDef
-    ? 'rgba(34, 211, 238, 0.78)'
-    : 'rgba(148, 163, 184, 0.55)';
+  ctx.strokeStyle = targetedDef ? 'rgba(34, 211, 238, 0.72)' : 'rgba(148, 163, 184, 0.55)';
   ctx.lineWidth = targetedDef ? 2 : 1.4;
   ctx.stroke();
 
-  if (activeSpread && th.expandProgress > 0.04) {
+  if (th.expandProgress > 0.04) {
     ctx.beginPath();
     ctx.arc(
       th.centerX,
@@ -1124,14 +1137,14 @@ export function drawTwoHandReticle(ctx, state, timeMs) {
 
   let label;
   if (!targetedDef) {
-    label = 'AIM OVER A COMPONENT';
+    label = 'AIM ☝️☝️ OVER A COMPONENT';
   } else if (th.expandProgress > 0.08) {
     label = `EXPANDING ${targetedDef.shortName.toUpperCase()} ${Math.round(th.expandProgress * 100)}%`;
   } else {
-    label = `SPREAD HANDS TO EXPAND ${targetedDef.shortName.toUpperCase()}`;
+    label = `☝️☝️ SPREAD TO EXPAND ${targetedDef.shortName.toUpperCase()}`;
   }
 
-  ctx.fillStyle = activeSpread || targetedDef ? '#22d3ee' : '#94a3b8';
+  ctx.fillStyle = targetedDef ? '#22d3ee' : '#94a3b8';
   ctx.font = '600 10.5px ui-monospace, Menlo, monospace';
   ctx.textAlign = 'center';
   ctx.fillText(label, th.centerX, th.centerY - radius - 10);
@@ -1141,8 +1154,7 @@ export function drawTwoHandReticle(ctx, state, timeMs) {
     const sy = targetedNode.y * state.camera.zoom + state.camera.panY;
     const bw = (targetedDef.w + 26) * state.camera.zoom;
     const bh = (targetedDef.h + 26) * state.camera.zoom;
-    const bracketColor = activeSpread ? 'rgba(34, 211, 238, 0.95)' : 'rgba(34, 211, 238, 0.62)';
-    drawCornerBrackets(ctx, sx - bw * 0.5, sy - bh * 0.5, bw, bh, 14, bracketColor, 2.2);
+    drawCornerBrackets(ctx, sx - bw * 0.5, sy - bh * 0.5, bw, bh, 14, 'rgba(34, 211, 238, 0.95)', 2.2);
   }
 
   ctx.restore();
