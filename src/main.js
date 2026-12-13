@@ -114,6 +114,10 @@ const settingsPanel = new SettingsController(
     handSmoothing: document.getElementById('set-hand-smoothing'),
     valHandSmoothing: document.getElementById('val-hand-smoothing'),
     operatorLock: document.getElementById('set-operator-lock'),
+    bystanderHud: document.getElementById('set-bystander-hud'),
+    turnAwayPause: document.getElementById('set-turn-away-pause'),
+    holoParallax: document.getElementById('set-holo-parallax'),
+    subjectDim: document.getElementById('set-subject-dim'),
     crowdSize: document.getElementById('set-crowd-size'),
     valCrowdSize: document.getElementById('val-crowd-size'),
     idleSleep: document.getElementById('set-idle-sleep'),
@@ -164,6 +168,7 @@ hud.bindAll();
 let lastFrameMs = performance.now();
 let fpsAccumMs = 0;
 let fpsFrames = 0;
+let prevEnrollZoneCount = 0;
 
 function tick(nowMs) {
   const dtMs = Math.min(50, nowMs - lastFrameMs);
@@ -179,7 +184,12 @@ function tick(nowMs) {
   }
 
   tracker.update(nowMs);
-  if (state.hands.some((h) => h.handDetected) || state.operatorLock.charging) {
+  if (
+    state.hands.some((h) => h.handDetected) ||
+    state.operatorLock.charging ||
+    state.subject?.operatorPresent ||
+    state.subject?.enrolling
+  ) {
     hud.setLastActivityMs(nowMs);
   }
 
@@ -195,9 +205,26 @@ function tick(nowMs) {
     tracker.sleepCamera();
   }
 
-  if (state.operatorLock.justLocked) {
+  const subjZones = state.subject?.enrollZones;
+  const enrollZoneCount = subjZones
+    ? (subjZones.right ? 1 : 0) + (subjZones.center ? 1 : 0) + (subjZones.left ? 1 : 0)
+    : 0;
+  if (!state.subject?.enrolling) {
+    prevEnrollZoneCount = 0;
+  } else if (enrollZoneCount > prevEnrollZoneCount) {
+    audio.unlock();
+    audio.playZoneCaptured(enrollZoneCount);
+    prevEnrollZoneCount = enrollZoneCount;
+  }
+
+  if (state.operatorLock.justLocked || state.subject?.justLocked) {
     audio.unlock();
     audio.playOperatorLock();
+  } else if (state.subject?.justReacquired) {
+    audio.unlock();
+    audio.playWelcomeBack();
+  } else if (state.subject?.enrolling && state.subject.enrollProgress > 0.04) {
+    audio.playBiometricScanPulse(state.subject.enrollProgress, nowMs);
   } else if (state.operatorLock.charging && state.operatorLock.progress > 0.05) {
     audio.playLockTick(state.operatorLock.progress, nowMs);
   }

@@ -175,7 +175,7 @@ export const state = {
   },
 
   operatorLock: {
-    mode: 'double', // 'off' | 'single' | 'double'
+    mode: 'biometric', // 'off' | 'single' | 'double' | 'biometric'
     locked: false,
     progress: 0,
     charging: false,
@@ -185,6 +185,37 @@ export const state = {
     lockedCount: 0,
     idleRemainingMs: 0,
     justLocked: false,
+  },
+
+  subject: {
+    workerReady: false,
+    arcfaceReady: false,
+    arcfaceProvider: '',
+    operatorId: 1,
+    enrolled: false,
+    operatorPresent: false,
+    enrolling: false,
+    enrollProgress: 0,
+    enrollPhase: 'idle',
+    enrollZones: { right: false, center: false, left: false },
+    enrollYawDeg: 0,
+    enrollAngleCount: 0,
+    matchScore: 0,
+    facingAway: false,
+    justLocked: false,
+    justReacquired: false,
+    lockedAtMs: 0,
+    welcomeBackAtMs: 0,
+    parallaxX: 0,
+    parallaxY: 0,
+    videoW: 1280,
+    videoH: 720,
+    operatorFace: null,
+    operatorPose: null,
+    bystanders: [],
+    rejectedHands: [],
+    handMaskPoints: [],
+    segMask: null,
   },
 };
 

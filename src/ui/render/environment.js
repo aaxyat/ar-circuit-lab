@@ -1,9 +1,12 @@
 import { HUD_HEIGHT, TRAY_WIDTH, getTrashZoneRect } from '../../state.js';
+import { drawArSubjectFocus } from './jarvisOverlay.js';
 
 export function drawBackground(ctx, state) {
   const { width, height } = state;
   // Always clear to transparent: CSS body (#111315) & hardware 720p/1080p #webcam sit directly behind #lab-canvas
   ctx.clearRect(0, 0, width, height);
+
+  drawArSubjectFocus(ctx, state);
 
   if (state.settings?.showGrid === false) {
     return;

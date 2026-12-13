@@ -1,6 +1,7 @@
 import { drawTwoHandReticle, renderHologramOverlay } from './hologram.js';
 import { drawComponents, drawInspectButton, drawParticles } from './render/components.js';
 import { drawBackground, drawEmptyPrompt, drawTrashZone } from './render/environment.js';
+import { drawJarvisBiometricOverlay } from './render/jarvisOverlay.js';
 import { drawCursor, drawOperatorLockOverlay } from './render/overlays.js';
 import {
   drawActiveWirePreview,
@@ -23,6 +24,7 @@ export function renderScene(ctx, state, videoEl, time) {
     renderHologramOverlay(ctx, state, time);
     drawCursor(ctx, state);
     drawOperatorLockOverlay(ctx, state, time);
+    drawJarvisBiometricOverlay(ctx, state, time);
     return;
   }
 
@@ -56,4 +58,5 @@ export function renderScene(ctx, state, videoEl, time) {
   renderHologramOverlay(ctx, state, time);
   drawCursor(ctx, state);
   drawOperatorLockOverlay(ctx, state, time);
+  drawJarvisBiometricOverlay(ctx, state, time);
 }

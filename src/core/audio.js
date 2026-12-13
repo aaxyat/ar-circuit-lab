@@ -323,4 +323,68 @@ export class AudioEngine {
       osc.stop(t0 + 0.25);
     }
   }
+
+  playBiometricScanPulse(progress = 0, nowMs = performance.now()) {
+    if (nowMs - this.lastLockTickAt < 140) return;
+    this.lastLockTickAt = nowMs;
+    if (!this._canPlay()) return;
+
+    const p = Math.max(0, Math.min(1, progress));
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(620 + p * 540, now);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.042, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.06);
+  }
+
+  playWelcomeBack() {
+    if (!this._canPlay()) return;
+    const now = this.ctx.currentTime;
+    const notes = [587.33, 880.0];
+    for (let i = 0; i < notes.length; i++) {
+      const t0 = now + i * 0.08;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(notes[i], t0);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(0.075, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.24);
+    }
+  }
+
+  playZoneCaptured(zoneIndex = 1) {
+    if (!this._canPlay()) return;
+    const now = this.ctx.currentTime;
+    const idx = Math.max(1, Math.min(3, zoneIndex));
+    const baseFreq = 587.33 * Math.pow(1.18, idx - 1);
+    const notes = [baseFreq, baseFreq * 1.334];
+    for (let i = 0; i < notes.length; i++) {
+      const t0 = now + i * 0.055;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = i === 1 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(notes[i], t0);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(0.068, t0 + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.14);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.15);
+    }
+  }
 }

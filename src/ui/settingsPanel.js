@@ -78,6 +78,10 @@ export class SettingsController {
     bindCheckbox(this.el.showGrid, 'showGrid');
     bindCheckbox(this.el.twoHand, 'twoHandEnabled');
     bindCheckbox(this.el.holoRotate, 'autoRotateHolo');
+    bindCheckbox(this.el.bystanderHud, 'bystanderHud');
+    bindCheckbox(this.el.turnAwayPause, 'turnAwayPause');
+    bindCheckbox(this.el.holoParallax, 'holoHeadParallax');
+    bindCheckbox(this.el.subjectDim, 'subjectFocusDim');
 
     this.el.arBrightness.addEventListener('input', (e) => {
       const val = Math.max(0.35, Math.min(1, Number(e.target.value) / 100));
@@ -168,7 +172,7 @@ export class SettingsController {
     this.el.handSmoothing.value = String(Math.round(s.handSmoothing * 100));
     this.el.valHandSmoothing.textContent = `${Math.round(s.handSmoothing * 100)}%`;
 
-    this.el.operatorLock.value = s.operatorLockMode || 'double';
+    this.el.operatorLock.value = s.operatorLockMode || 'biometric';
     const crowdPct = Math.round((s.crowdMinHandSize ?? 0.07) * 100);
     this.el.crowdSize.value = String(crowdPct);
     this.el.valCrowdSize.textContent = crowdPct === 0 ? 'Off' : `${crowdPct}%`;
@@ -176,6 +180,10 @@ export class SettingsController {
 
     this.el.twoHand.checked = Boolean(s.twoHandEnabled);
     this.el.holoRotate.checked = Boolean(s.autoRotateHolo);
+    this.el.bystanderHud.checked = s.bystanderHud !== false;
+    this.el.turnAwayPause.checked = s.turnAwayPause !== false;
+    this.el.holoParallax.checked = s.holoHeadParallax !== false;
+    this.el.subjectDim.checked = Boolean(s.subjectFocusDim);
 
     this.el.liveSummary.textContent = `${s.canvasDprCap}× DPR · ${s.cameraRes} · ${s.trackingRateHz} Hz`;
   }

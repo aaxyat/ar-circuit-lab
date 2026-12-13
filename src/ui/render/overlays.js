@@ -87,7 +87,7 @@ export function drawOperatorLockOverlay(ctx, state, timeMs) {
     return;
   }
   const ol = state.operatorLock;
-  if (!ol || ol.mode === 'off') return;
+  if (!ol || ol.mode === 'off' || ol.mode === 'biometric') return;
 
   const { width } = state;
   const glowOn = Boolean(state.settings?.glowEffects);

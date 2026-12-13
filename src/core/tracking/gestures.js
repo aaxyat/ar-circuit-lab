@@ -4,7 +4,13 @@
 export const MEDIAPIPE_CONFIG = {
   wasmRoot: '/mediapipe/wasm',
   modelAssetPath: '/mediapipe/models/hand_landmarker.task',
+  faceModelPath: '/mediapipe/models/face_landmarker.task',
+  poseModelPath: '/mediapipe/models/pose_landmarker_heavy.task',
+  segModelPath: '/mediapipe/models/selfie_multiclass_256x256.tflite',
+  arcfaceModelPath: '/mediapipe/models/w600k_r50.onnx',
   numHands: 4,
+  numFaces: 4,
+  numPoses: 4,
   minHandDetectionConfidence: 0.42,
   minHandPresenceConfidence: 0.40,
   minTrackingConfidence: 0.38,

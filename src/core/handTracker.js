@@ -15,6 +15,7 @@ import {
   normalizeAngleDelta,
 } from './tracking/gestures.js';
 import { OperatorLockManager } from './tracking/operatorLock.js';
+import { SubjectLockManager } from './tracking/subjectFusion.js';
 
 export {
   MEDIAPIPE_CONFIG,
@@ -73,6 +74,22 @@ export class HandTracker {
     this.smoothTwoB = null;
 
     this.operatorLockMgr = new OperatorLockManager(state);
+    this.subjectLockMgr = new SubjectLockManager(state);
+
+    this.subjectWorker = null;
+    this.subjectWorkerReady = false;
+    this.subjectWorkerBusy = false;
+    this.subjectBitmapInFlight = false;
+    this._subjectInitStarted = false;
+    this._lastSubjectTs = 0;
+    this.lastFaceDetectMs = -Infinity;
+    this.lastPoseDetectMs = -Infinity;
+    this.lastArcfaceMs = -Infinity;
+    this.lastSegMs = -Infinity;
+    this.latestSubjectFaces = [];
+    this.latestSubjectPoses = [];
+    this.lastRawHands = [];
+    this.lastSubjectStatusText = '';
 
     this._bindMouseListeners();
   }
@@ -109,6 +126,13 @@ export class HandTracker {
 
   resetOperatorLock() {
     this.operatorLockMgr.reset();
+    const lockMode = this.state.settings?.operatorLockMode || 'off';
+    if (lockMode === 'biometric') {
+      this.subjectLockMgr.switchOperator();
+    } else {
+      this.subjectLockMgr.reset(false);
+    }
+    this.lastSubjectStatusText = '';
     for (const slot of this.handSlots) {
       slot.engageFrames = 0;
       slot.releaseFrames = 0;
@@ -355,7 +379,138 @@ export class HandTracker {
       });
   }
 
+  _initSubjectWorker() {
+    if (
+      this._subjectInitStarted ||
+      typeof Worker === 'undefined' ||
+      typeof createImageBitmap !== 'function'
+    ) {
+      return;
+    }
+    this._subjectInitStarted = true;
+    try {
+      const sw = new Worker('/mediapipe/subjectWorker.js');
+      sw.onmessage = (event) => {
+        const msg = event.data;
+        if (!msg) return;
+        const s = this.state.subject;
+        if (msg.type === 'ready') {
+          this.subjectWorkerReady = true;
+          if (s) s.workerReady = true;
+        } else if (msg.type === 'arcfaceReady') {
+          if (s) {
+            s.arcfaceReady = true;
+            s.arcfaceProvider = msg.provider || 'WASM';
+          }
+        } else if (msg.type === 'error') {
+          sw.terminate();
+          this.subjectWorker = null;
+          this.subjectWorkerReady = false;
+          if (s) s.workerReady = false;
+        } else if (msg.type === 'result') {
+          this.subjectWorkerBusy = false;
+          if (Array.isArray(msg.faces)) {
+            this.latestSubjectFaces = msg.faces;
+          }
+          if (Array.isArray(msg.poses)) {
+            this.latestSubjectPoses = msg.poses;
+          }
+          if (msg.segMask && s) {
+            s.segMask = msg.segMask;
+          }
+          this.hasNewSubjectData = true;
+        }
+      };
+      sw.onerror = () => {
+        sw.terminate();
+        this.subjectWorker = null;
+        this.subjectWorkerReady = false;
+        if (this.state.subject) this.state.subject.workerReady = false;
+      };
+      this.subjectWorker = sw;
+      sw.postMessage({ type: 'init', config: MEDIAPIPE_CONFIG });
+    } catch {
+      this._subjectInitStarted = false;
+    }
+  }
+
+  _dispatchSubjectFrame(nowMs, lockMode) {
+    if (
+      !this.subjectWorkerReady ||
+      !this.subjectWorker ||
+      this.subjectWorkerBusy ||
+      this.subjectBitmapInFlight
+    ) {
+      return;
+    }
+    const settings = this.state.settings;
+    const isBio = lockMode === 'biometric';
+    const needSeg = Boolean(
+      this.state.viewMode === 'ar' && settings?.subjectFocusDim && !this.state.hologram?.active
+    );
+    if (!isBio && !needSeg) return;
+
+    const faceInterval =
+      isBio && this.subjectLockMgr.enrollActive
+        ? 65
+        : isBio && this.subjectLockMgr.enrolled && !this.subjectLockMgr.operatorPresent
+        ? 220
+        : 85;
+    const poseInterval = 95;
+    const arcInterval = !isBio
+      ? Infinity
+      : this.subjectLockMgr.enrollActive
+      ? 110
+      : !this.subjectLockMgr.enrolled
+      ? Infinity
+      : !this.subjectLockMgr.operatorPresent
+      ? 200
+      : 420;
+    const segInterval = 95;
+
+    const runFace = isBio && nowMs - this.lastFaceDetectMs >= faceInterval;
+    const runPose = isBio && nowMs - this.lastPoseDetectMs >= poseInterval;
+    const runArcface = runFace && nowMs - this.lastArcfaceMs >= arcInterval;
+    const runSegmenter = needSeg && nowMs - this.lastSegMs >= segInterval;
+
+    if (!runFace && !runPose && !runSegmenter) return;
+
+    const ts = Math.max(this._lastSubjectTs + 1, Math.floor(nowMs));
+    this._lastSubjectTs = ts;
+    if (runFace) this.lastFaceDetectMs = nowMs;
+    if (runPose) this.lastPoseDetectMs = nowMs;
+    if (runArcface) this.lastArcfaceMs = nowMs;
+    if (runSegmenter) this.lastSegMs = nowMs;
+
+    this.subjectBitmapInFlight = true;
+    createImageBitmap(this.videoEl, { resizeWidth: 480, resizeHeight: 270 })
+      .then((bitmap) => {
+        this.subjectBitmapInFlight = false;
+        if (!this.subjectWorkerReady || !this.subjectWorker || this.subjectWorkerBusy) {
+          if (typeof bitmap.close === 'function') bitmap.close();
+          return;
+        }
+        this.subjectWorkerBusy = true;
+        this.subjectWorker.postMessage(
+          {
+            type: 'frame',
+            bitmap,
+            timestampMs: ts,
+            runFace,
+            runPose,
+            runArcface,
+            runSegmenter,
+          },
+          [bitmap]
+        );
+      })
+      .catch(() => {
+        this.subjectBitmapInFlight = false;
+      });
+  }
+
   async _loadLandmarker() {
+    this._initSubjectWorker();
     if (this.workerReady || this.landmarker) return;
     const workerOk = await this._initWorker();
     if (workerOk) return;
@@ -720,8 +875,13 @@ export class HandTracker {
 
     const [slot0, slot1] = this.handSlots;
     const twoHand = this.state.twoHand;
+    const subj = this.state.subject;
+    const bioUnlocked = lockMode === 'biometric' && this.subjectLockMgr.enrolled;
+
     if (this.state.tracker.cameraSleeping) {
       this.state.tracker.statusText = 'Camera sleeping';
+    } else if (lockMode === 'biometric' && subj?.facingAway && this.state.settings?.turnAwayPause !== false) {
+      this.state.tracker.statusText = 'Paused (facing audience)';
     } else if (anyHandActive) {
       const activeCount = (slot0.active ? 1 : 0) + (slot1.active ? 1 : 0);
       this.state.tracker.statusText = twoHand.bothPinching
@@ -732,17 +892,37 @@ export class HandTracker {
         ? 'Grab (fist)'
         : activeCount === 2
         ? '2 Hands active'
+        : lockMode === 'biometric' && subj?.matchScore
+        ? `OP-0${subj.operatorId} · Open hand`
         : 'Open hand';
     } else if (this.mouseActive || this.state.tracker.mouseOnly || !this.state.tracker.gesturesEnabled) {
       this.state.tracker.statusText = !this.state.tracker.gesturesEnabled
         ? 'Gestures off'
         : this.state.tracker.mouseOnly
         ? 'Mouse mode'
+        : lockMode === 'biometric'
+        ? subj?.enrolling
+          ? 'Scanning biometrics…'
+          : !bioUnlocked
+          ? 'Standby (👍 scan)'
+          : !subj?.operatorPresent
+          ? `Waiting for OP-0${subj?.operatorId || 1}`
+          : 'Mouse fallback'
         : ol?.charging
         ? 'Authenticating 👍…'
         : lockMode !== 'off' && !this.operatorLockMgr.isLocked()
         ? 'Standby (👍 lock)'
         : 'Mouse fallback';
+    } else if (lockMode === 'biometric') {
+      this.state.tracker.statusText = subj?.enrolling
+        ? subj.enrollPhase === 'turn_right'
+          ? 'Turn head RIGHT →'
+          : 'Turn head LEFT ←'
+        : !bioUnlocked
+        ? 'Standby (👍 Face ID)'
+        : !subj?.operatorPresent
+        ? `Waiting for OP-0${subj?.operatorId || 1}`
+        : `OP-0${subj?.operatorId || 1} Ready`;
     } else {
       this.state.tracker.statusText = ol?.charging
         ? 'Authenticating 👍…'
@@ -758,6 +938,8 @@ export class HandTracker {
     const ol = this.state.operatorLock;
     const lockMode = settings?.operatorLockMode || 'off';
     const minSpan = settings?.crowdMinHandSize ?? 0.07;
+    const turnAwayPause = settings?.turnAwayPause !== false;
+    const isBio = lockMode === 'biometric';
 
     if (ol) {
       ol.mode = lockMode;
@@ -765,14 +947,29 @@ export class HandTracker {
     }
     if (
       lockMode === 'off' &&
-      (this.operatorLockMgr.isLocked() || this.operatorLockMgr.isCharging() || ol?.charging)
+      (this.operatorLockMgr.isLocked() ||
+        this.operatorLockMgr.isCharging() ||
+        this.subjectLockMgr.enrolled ||
+        this.subjectLockMgr.enrollStartMs > 0 ||
+        ol?.charging)
     ) {
       this.resetOperatorLock();
+    }
+    if (!isBio && (this.subjectLockMgr.enrolled || this.subjectLockMgr.enrollStartMs > 0)) {
+      this.subjectLockMgr.reset(false);
     }
 
     const twoHandEnabled = settings?.twoHandEnabled !== false;
     let detectIntervalMs = Math.round(1000 / Math.max(10, settings?.trackingRateHz || 30));
-    if (lockMode !== 'off' && !this.operatorLockMgr.isLocked() && !ol?.charging) {
+    if (isBio) {
+      if (
+        !this.subjectLockMgr.enrolled &&
+        !this.subjectLockMgr.enrollActive &&
+        !this.subjectLockMgr.thumbTriggerStartMs
+      ) {
+        detectIntervalMs = Math.max(detectIntervalMs, 200);
+      }
+    } else if (lockMode !== 'off' && !this.operatorLockMgr.isLocked() && !ol?.charging) {
       detectIntervalMs = Math.max(detectIntervalMs, 200);
     }
     const smoothNorm = settings?.handSmoothing ?? 0.5;
@@ -791,6 +988,11 @@ export class HandTracker {
       this.videoEl.readyState >= 2;
 
     if (canTrack) {
+      if (this.state.subject && this.videoEl.videoWidth > 0) {
+        this.state.subject.videoW = this.videoEl.videoWidth;
+        this.state.subject.videoH = this.videoEl.videoHeight;
+      }
+
       const videoTime = this.videoEl.currentTime;
       if (this.workerReady) {
         if (videoTime !== this.lastVideoTime && nowMs - this.lastDetectMs >= detectIntervalMs) {
@@ -806,8 +1008,11 @@ export class HandTracker {
         this.hasNewLandmarks = true;
       }
 
+      this._dispatchSubjectFrame(nowMs, lockMode);
+
       if (this.hasNewLandmarks) {
         this.hasNewLandmarks = false;
+        this.hasNewSubjectData = false;
         const landmarks = this.pendingLandmarks || [];
         const mapped = landmarks.map((handLm) => {
           const palmNormX = (handLm[0].x + handLm[5].x + handLm[9].x + handLm[17].x) * 0.25;
@@ -824,27 +1029,92 @@ export class HandTracker {
         });
 
         const nearHands = mapped.filter((h) => h.palmSpan >= minSpan);
-        const lockRes = this.operatorLockMgr.processLandmarks(
-          nearHands,
-          lockMode,
-          this.state.width,
-          nowMs
-        );
-        if (lockRes.expired) {
-          this.resetOperatorLock();
+        this.lastRawHands = nearHands;
+
+        if (this.state.subject) {
+          if ((isBio || settings?.subjectFocusDim) && nearHands.length > 0) {
+            const pts = [];
+            for (const h of nearHands) {
+              const rPalm = Math.max(0.055, h.palmSpan * 0.65);
+              const rTip = Math.max(0.032, h.palmSpan * 0.38);
+              const lm = h.lm;
+              if (lm?.[0]) pts.push({ x: lm[0].x, y: lm[0].y, r: rPalm });
+              if (lm?.[9]) pts.push({ x: lm[9].x, y: lm[9].y, r: rPalm });
+              for (const tipIdx of [4, 8, 12, 16, 20]) {
+                if (lm?.[tipIdx]) pts.push({ x: lm[tipIdx].x, y: lm[tipIdx].y, r: rTip });
+              }
+            }
+            this.state.subject.handMaskPoints = pts;
+          } else {
+            this.state.subject.handMaskPoints = [];
+          }
         }
-        const allHands = lockRes.allHands;
-        this._updateHandSlots(allHands, nowMs, minAlpha, maxAlpha);
-        const thRes = this._updateTwoHandState(twoHandEnabled, allHands, nowMs);
-        twoHandEval = thRes.twoHandEval;
-        mappedHands = thRes.mappedHands;
-        twoHandActiveNow = thRes.twoHandActiveNow;
+
+        let allHands = [];
+        if (isBio) {
+          const bioRes = this.subjectLockMgr.update(nowMs, {
+            faces: this.latestSubjectFaces,
+            poses: this.latestSubjectPoses,
+            rawHands: nearHands,
+            minPalmSpan: minSpan,
+            turnAwayPause,
+          });
+          allHands = bioRes.activeHands;
+          this.lastSubjectStatusText = bioRes.statusText;
+        } else {
+          const lockRes = this.operatorLockMgr.processLandmarks(
+            nearHands,
+            lockMode,
+            this.state.width,
+            nowMs
+          );
+          if (lockRes.expired) {
+            this.resetOperatorLock();
+          }
+          allHands = lockRes.allHands;
+        }
+
+        if (isBio && ((this.subjectLockMgr.facingAway && turnAwayPause) || !this.subjectLockMgr.operatorPresent)) {
+          for (const slot of this.handSlots) {
+            if (slot.active) this._resetSlot(slot);
+          }
+          this._resetTwoHandInternal();
+        } else {
+          this._updateHandSlots(allHands, nowMs, minAlpha, maxAlpha);
+          const thRes = this._updateTwoHandState(twoHandEnabled, allHands, nowMs);
+          twoHandEval = thRes.twoHandEval;
+          mappedHands = thRes.mappedHands;
+          twoHandActiveNow = thRes.twoHandActiveNow;
+        }
       } else {
+        if (isBio) {
+          if (this.hasNewSubjectData) {
+            this.hasNewSubjectData = false;
+            const bioRes = this.subjectLockMgr.update(nowMs, {
+              faces: this.latestSubjectFaces,
+              poses: this.latestSubjectPoses,
+              rawHands: this.lastRawHands,
+              minPalmSpan: minSpan,
+              turnAwayPause,
+            });
+            this.lastSubjectStatusText = bioRes.statusText;
+          } else {
+            this.subjectLockMgr.tickInterFrame(nowMs, { turnAwayPause });
+          }
+        }
+
+        const bioActiveNow =
+          !isBio ||
+          (this.subjectLockMgr.enrolled &&
+            this.subjectLockMgr.operatorPresent &&
+            !(this.subjectLockMgr.facingAway && turnAwayPause));
+
         let anySlotAlive = false;
         for (const slot of this.handSlots) {
           if (
             slot.active &&
-            (lockMode === 'off' || this.operatorLockMgr.isLocked()) &&
+            bioActiveNow &&
+            (isBio || lockMode === 'off' || this.operatorLockMgr.isLocked()) &&
             nowMs - slot.lastSeenMs <= HAND_LOSS_GRACE_MS
           ) {
             anySlotAlive = true;
@@ -859,18 +1129,23 @@ export class HandTracker {
             this._resetSlot(slot);
           }
         }
-        if (this.operatorLockMgr.tickInterFrame(lockMode, anySlotAlive, nowMs)) {
+        if (!isBio && this.operatorLockMgr.tickInterFrame(lockMode, anySlotAlive, nowMs)) {
           this.resetOperatorLock();
         }
         twoHandActiveNow =
           twoHandEnabled &&
           twoHand.active &&
-          (lockMode === 'off' || this.operatorLockMgr.isLocked());
+          bioActiveNow &&
+          (isBio || lockMode === 'off' || this.operatorLockMgr.isLocked());
       }
     } else {
       if (
         !this.state.tracker.gesturesEnabled &&
-        (this.operatorLockMgr.isLocked() || this.operatorLockMgr.isCharging() || ol?.charging)
+        (this.operatorLockMgr.isLocked() ||
+          this.operatorLockMgr.isCharging() ||
+          this.subjectLockMgr.enrolled ||
+          this.subjectLockMgr.enrollStartMs > 0 ||
+          ol?.charging)
       ) {
         this.resetOperatorLock();
       }

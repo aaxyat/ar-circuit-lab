@@ -243,6 +243,18 @@ export function renderComponent3D(type, width, height, state, timeMs, accentHex,
   eng.pivot.scale.set(s, s, s);
   eng.pivot.rotation.set(h.rotX, h.rotY, h.roll);
   eng.pivot.updateMatrixWorld(true);
+
+  // Smooth 3D Head-Tracking Parallax ("real physical hologram in space")
+  const parallaxOn =
+    state.settings?.holoHeadParallax !== false &&
+    state.settings?.operatorLockMode === 'biometric' &&
+    state.subject?.operatorPresent;
+  const targetCamX = parallaxOn ? (state.subject.parallaxX || 0) * 0.78 : 0;
+  const targetCamY = parallaxOn ? (state.subject.parallaxY || 0) * 0.52 : 0;
+  eng.camera.position.x += (targetCamX - eng.camera.position.x) * 0.14;
+  eng.camera.position.y += (targetCamY - eng.camera.position.y) * 0.14;
+  eng.camera.position.z = 5.6;
+  eng.camera.lookAt(0, 0, 0);
   eng.camera.updateMatrixWorld(true);
 
   eng.renderer.render(eng.scene, eng.camera);

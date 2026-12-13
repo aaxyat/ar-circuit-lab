@@ -24,3 +24,6 @@ pnpm-debug.log*
 .idea/
 *.swp
 *.swo
+
+# Large binary weights (>100 MB GitHub file limit)
+public/mediapipe/models/*.onnx

@@ -26,8 +26,12 @@ export const SYSTEM_PROFILES = {
     arBrightness: 0.68,
     handSmoothing: 0.5,
     crowdMinHandSize: 0.07,
-    operatorLockMode: 'double',
+    operatorLockMode: 'biometric',
     idleSleepMin: 2,
+    bystanderHud: true,
+    turnAwayPause: true,
+    holoHeadParallax: true,
+    subjectFocusDim: true,
   },
   low: {
     label: 'Low-End',
@@ -50,6 +54,10 @@ export const SYSTEM_PROFILES = {
     crowdMinHandSize: 0.07,
     operatorLockMode: 'double',
     idleSleepMin: 2,
+    bystanderHud: false,
+    turnAwayPause: true,
+    holoHeadParallax: false,
+    subjectFocusDim: false,
   },
 };
 
@@ -63,6 +71,10 @@ export const PROFILE_PERF_KEYS = [
   'glassHud',
   'holoScanlines',
   'particleDensity',
+  'bystanderHud',
+  'holoHeadParallax',
+  'subjectFocusDim',
+  'operatorLockMode',
 ];
 
 const ALLOWED_CAMERA_RES = new Set(Object.keys(CAMERA_RES_MAP));
@@ -71,7 +83,7 @@ const ALLOWED_TRACK_WIDTH = new Set([256, 320, 480]);
 const ALLOWED_CANVAS_DPR = new Set([1, 1.25, 1.5, 2]);
 const ALLOWED_HOLO_DPR = new Set([0.75, 1, 1.25, 2]);
 const ALLOWED_PARTICLES = new Set(['off', 'low', 'high']);
-const ALLOWED_LOCK_MODES = new Set(['off', 'single', 'double']);
+const ALLOWED_LOCK_MODES = new Set(['off', 'single', 'double', 'biometric']);
 const ALLOWED_IDLE_SLEEP = new Set([0, 1, 2, 5]);
 
 export function createDefaultSettings(profile = 'high') {
@@ -96,6 +108,10 @@ export function createDefaultSettings(profile = 'high') {
     crowdMinHandSize: base.crowdMinHandSize,
     operatorLockMode: base.operatorLockMode,
     idleSleepMin: base.idleSleepMin,
+    bystanderHud: base.bystanderHud,
+    turnAwayPause: base.turnAwayPause,
+    holoHeadParallax: base.holoHeadParallax,
+    subjectFocusDim: base.subjectFocusDim,
   };
 }
 
@@ -159,6 +175,10 @@ function sanitizeSettings(raw) {
   if (ALLOWED_IDLE_SLEEP.has(sleepMin)) {
     clean.idleSleepMin = sleepMin;
   }
+  if (typeof raw.bystanderHud === 'boolean') clean.bystanderHud = raw.bystanderHud;
+  if (typeof raw.turnAwayPause === 'boolean') clean.turnAwayPause = raw.turnAwayPause;
+  if (typeof raw.holoHeadParallax === 'boolean') clean.holoHeadParallax = raw.holoHeadParallax;
+  if (typeof raw.subjectFocusDim === 'boolean') clean.subjectFocusDim = raw.subjectFocusDim;
 
   clean.profile = detectMatchingProfile(clean);
   return clean;

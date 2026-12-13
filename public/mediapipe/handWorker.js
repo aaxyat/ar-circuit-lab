@@ -2,7 +2,7 @@
 self.module = { exports: {} };
 self.exports = self.module.exports;
 
-importScripts('/mediapipe/vision_bundle.cjs');
+importScripts('/mediapipe/vision_bundle.js');
 
 const { FilesetResolver, HandLandmarker } = self.module.exports;
 
