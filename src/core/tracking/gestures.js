@@ -167,8 +167,8 @@ export function evaluateTwoHandPinch(prevState, handA, handB, options = {}) {
 
     const expandDelta = dist - minDistance;
     const collapseDelta = maxDistance - dist;
-    const expandProgress = Math.max(0, Math.min(1, expandDelta / 48));
-    const pinchInProgress = Math.max(0, Math.min(1, collapseDelta / 68));
+    const expandProgress = Math.max(0, Math.min(1, expandDelta / 64));
+    const pinchInProgress = Math.max(0, Math.min(1, collapseDelta / 130));
 
     let scaleRatio = 1;
     let deltaAngle = 0;
@@ -177,12 +177,13 @@ export function evaluateTwoHandPinch(prevState, handA, handB, options = {}) {
 
     if (prevState?.bothPinching) {
       const prevDist = prevState.distance ?? dist;
-      if (prevDist > 45 && Math.abs(dist - prevDist) >= 2.5) {
-        const rawScale = dist / prevDist;
-        scaleRatio = Math.max(0.86, Math.min(1.18, rawScale));
+      if (prevDist > 45 && Math.abs(dist - prevDist) >= 4.0) {
+        const rawScale = 1 + (dist / prevDist - 1) * 0.65;
+        scaleRatio = Math.max(0.9, Math.min(1.12, rawScale));
       }
       const rawAngleDiff = normalizeAngleDelta(angle - (prevState.angle ?? angle));
-      deltaAngle = Math.abs(rawAngleDiff) < 0.022 ? 0 : Math.max(-0.2, Math.min(0.2, rawAngleDiff));
+      deltaAngle =
+        Math.abs(rawAngleDiff) < 0.032 ? 0 : Math.max(-0.14, Math.min(0.14, rawAngleDiff * 0.75));
       deltaCenterX = Math.max(-45, Math.min(45, centerX - (prevState.centerX ?? centerX)));
       deltaCenterY = Math.max(-45, Math.min(45, centerY - (prevState.centerY ?? centerY)));
     }
@@ -192,8 +193,8 @@ export function evaluateTwoHandPinch(prevState, handA, handB, options = {}) {
 
     if (!triggeredOut) {
       if (
-        expandDelta >= 48 ||
-        (minDistance > 20 && dist / minDistance >= 1.24 && expandDelta >= 32)
+        expandDelta >= 64 ||
+        (minDistance > 20 && dist / minDistance >= 1.28 && expandDelta >= 44)
       ) {
         justPinchedOut = true;
         triggeredOut = true;
@@ -201,8 +202,8 @@ export function evaluateTwoHandPinch(prevState, handA, handB, options = {}) {
     }
     if (allowPinchIn && !triggeredIn) {
       if (
-        collapseDelta >= 68 ||
-        (maxDistance > 110 && dist / maxDistance <= 0.68 && collapseDelta >= 44)
+        collapseDelta >= 130 ||
+        (maxDistance > 140 && dist / maxDistance <= 0.56 && collapseDelta >= 95)
       ) {
         justPinchedIn = true;
         triggeredIn = true;

@@ -503,7 +503,8 @@ export function renderHologramOverlay(ctx, state, timeMs) {
       ctx.fill();
     }
 
-    const collapsing = h.targetZoom <= 0.72 || (h.targetZoom <= 1.15 && th.pinchInProgress >= 0.45);
+    const collapsing =
+      h.targetZoom <= 0.62 || (h.targetZoom <= 0.85 && th.pinchInProgress >= 0.55);
     const caliperColor = collapsing ? '#f59e0b' : '#22d3ee';
     ctx.setLineDash([6, 6]);
     ctx.lineDashOffset = -timeMs * 0.05;

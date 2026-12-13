@@ -609,10 +609,10 @@ export class HandTracker {
         this.smoothTwoA = { x: leftRaw.tipX, y: leftRaw.tipY };
         this.smoothTwoB = { x: rightRaw.tipX, y: rightRaw.tipY };
       } else {
-        this.smoothTwoA.x += 0.45 * (leftRaw.tipX - this.smoothTwoA.x);
-        this.smoothTwoA.y += 0.45 * (leftRaw.tipY - this.smoothTwoA.y);
-        this.smoothTwoB.x += 0.45 * (rightRaw.tipX - this.smoothTwoB.x);
-        this.smoothTwoB.y += 0.45 * (rightRaw.tipY - this.smoothTwoB.y);
+        this.smoothTwoA.x += 0.32 * (leftRaw.tipX - this.smoothTwoA.x);
+        this.smoothTwoA.y += 0.32 * (leftRaw.tipY - this.smoothTwoA.y);
+        this.smoothTwoB.x += 0.32 * (rightRaw.tipX - this.smoothTwoB.x);
+        this.smoothTwoB.y += 0.32 * (rightRaw.tipY - this.smoothTwoB.y);
       }
 
       this.twoHandLeftPinching = isIndexPointing(leftRaw.lm, this.twoHandLeftPinching);

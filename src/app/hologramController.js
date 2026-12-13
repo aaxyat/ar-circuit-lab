@@ -129,7 +129,7 @@ export function createHologramController({
       }
     }
 
-    const settled = nowMs - h.openedAtMs >= 500 && h.progress >= 0.82;
+    const settled = nowMs - h.openedAtMs >= 850 && h.progress >= 0.85;
 
     if (th.bothPinching) {
       h.draggingSpin = false;
@@ -141,16 +141,16 @@ export function createHologramController({
 
       h.targetZoom = Math.max(0.42, Math.min(HOLO_MAX_ZOOM, h.targetZoom * th.scaleRatio));
       h.roll += th.deltaAngle;
-      h.panX = Math.max(-240, Math.min(240, h.panX + th.deltaCenterX * 0.45));
-      h.panY = Math.max(-160, Math.min(160, h.panY + th.deltaCenterY * 0.45));
+      h.panX = Math.max(-240, Math.min(240, h.panX + th.deltaCenterX * 0.35));
+      h.panY = Math.max(-160, Math.min(160, h.panY + th.deltaCenterY * 0.35));
       if (Math.abs(th.scaleRatio - 1) > 0.015) {
         audio.playHoloServo(h.targetZoom);
       }
       if (
-        (h.targetZoom <= 0.72 &&
-          (th.collapseDelta >= 68 || (th.distance <= 115 && th.collapseDelta >= 44))) ||
-        (h.targetZoom <= HOLO_COLLAPSE_ZOOM && th.collapseDelta >= 32) ||
-        (h.targetZoom <= 1.15 && th.collapseDelta >= 85 && th.distance <= 125)
+        (h.targetZoom <= 0.58 &&
+          (th.collapseDelta >= 130 || (th.distance <= 88 && th.collapseDelta >= 90))) ||
+        (h.targetZoom <= HOLO_COLLAPSE_ZOOM && th.collapseDelta >= 75) ||
+        (h.targetZoom <= 0.82 && th.collapseDelta >= 150 && th.distance <= 82)
       ) {
         closeHologram();
       }
