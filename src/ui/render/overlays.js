@@ -1,9 +1,11 @@
+import { getTheme } from '../../config/theme.js';
 import { HUD_HEIGHT } from '../../state.js';
 
 export function drawCursor(ctx, state) {
   if (state.twoHand.active && state.twoHand.bothPinching) {
     return;
   }
+  const theme = getTheme(state);
 
   for (const c of state.hands) {
     if (!c.visible) continue;
@@ -13,24 +15,32 @@ export function drawCursor(ctx, state) {
     const wiringOpen = c.interaction.mode === 'pull-wire' && !c.pinching;
     const scrollingTray = !c.pinching && state.tray.scrollZoneDir !== 0;
     const radius = c.pinching ? 10 : 16;
-    const baseOpenColor = isSecondary ? '#67e8f9' : '#eceef1';
-    const baseGrabColor = isSecondary ? '#22d3ee' : '#f59e0b';
+    const baseOpenColor = theme.cursorOpen;
+    const baseGrabColor = isSecondary ? theme.cursorSecondary : theme.cursorGrab;
     const color = c.pinching
       ? baseGrabColor
       : wiringOpen
-      ? '#38d9a9'
+      ? theme.emerald
       : scrollingTray
-      ? '#f59e0b'
+      ? theme.amberBright
+      : isSecondary
+      ? theme.cursorSecondary
       : baseOpenColor;
 
-    if (state.settings?.glowEffects) {
+    if (theme.isLight) {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 4.6;
+      ctx.stroke();
+    } else if (state.settings?.glowEffects) {
       ctx.shadowColor = color;
       ctx.shadowBlur = 8;
     }
     ctx.beginPath();
     ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
     ctx.strokeStyle = color;
-    ctx.lineWidth = c.pinching || wiringOpen ? 2.5 : 1.5;
+    ctx.lineWidth = c.pinching || wiringOpen || theme.isLight ? 2.6 : 1.5;
     ctx.stroke();
     ctx.shadowBlur = 0;
 
@@ -44,12 +54,12 @@ export function drawCursor(ctx, state) {
         -Math.PI / 2 + Math.PI * 2 * c.pinchReadiness
       );
       ctx.strokeStyle = baseGrabColor;
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 2.4;
       ctx.stroke();
     }
 
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = theme.isLight ? 1.6 : 1.2;
     ctx.beginPath();
     ctx.moveTo(c.x - 4, c.y);
     ctx.lineTo(c.x + 4, c.y);
@@ -65,18 +75,26 @@ export function drawCursor(ctx, state) {
         : scrollingTray
         ? 'Scroll'
         : 'Open';
-      ctx.fillStyle = c.pinching
+      const labelColor = c.pinching
         ? baseGrabColor
         : wiringOpen
-        ? '#38d9a9'
+        ? theme.emerald
         : scrollingTray
-        ? '#f59e0b'
+        ? theme.amber
         : isSecondary
-        ? '#67e8f9'
-        : '#8b949e';
-      ctx.font = '500 10px ui-monospace, Menlo, monospace';
+        ? theme.cursorSecondary
+        : theme.inkMuted;
+      ctx.font = '700 10px ui-monospace, Menlo, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(label, c.x + 22, c.y + 4);
+      if (theme.cursorTagBg) {
+        const lw = ctx.measureText(label).width + 8;
+        ctx.fillStyle = theme.cursorTagBg;
+        ctx.beginPath();
+        ctx.roundRect(c.x + 19, c.y - 6, lw, 15, 3);
+        ctx.fill();
+      }
+      ctx.fillStyle = labelColor;
+      ctx.fillText(label, c.x + 23, c.y + 4.5);
     }
     ctx.restore();
   }
@@ -89,8 +107,9 @@ export function drawOperatorLockOverlay(ctx, state, timeMs) {
   const ol = state.operatorLock;
   if (!ol || ol.mode === 'off' || ol.mode === 'biometric') return;
 
+  const theme = getTheme(state);
   const { width } = state;
-  const glowOn = Boolean(state.settings?.glowEffects);
+  const glowOn = Boolean(state.settings?.glowEffects) && !theme.isLight;
   const hasAlert = state.alerts && state.alerts.length > 0;
   const bannerY = hasAlert ? HUD_HEIGHT + 62 : HUD_HEIGHT + 16;
 
@@ -98,14 +117,14 @@ export function drawOperatorLockOverlay(ctx, state, timeMs) {
 
   if (!ol.locked) {
     const pct = Math.round(ol.progress * 100);
-    const pillColor = ol.progress > 0.7 ? '#38d9a9' : '#22d3ee';
+    const pillColor = ol.progress > 0.7 ? theme.emerald : theme.accent;
     const text = ol.charging
       ? `LOCKING OPERATOR  ${pct}%`
       : ol.mode === 'double'
       ? 'OPERATOR STANDBY  //  Hold 👍👍 for 1s to claim control'
       : 'OPERATOR STANDBY  //  Hold 👍 for 1s to claim control';
 
-    ctx.font = '600 11.5px "IBM Plex Mono", ui-monospace, Menlo, monospace';
+    ctx.font = '700 11.5px "IBM Plex Mono", ui-monospace, Menlo, monospace';
     const textW = ctx.measureText(text).width;
     const pillW = Math.min(width - 320, Math.max(280, textW + 36));
     const pillH = ol.charging ? 34 : 28;
@@ -117,14 +136,18 @@ export function drawOperatorLockOverlay(ctx, state, timeMs) {
     }
     ctx.beginPath();
     ctx.roundRect(pillX, bannerY, pillW, pillH, 7);
-    ctx.fillStyle = 'rgba(11, 18, 28, 0.90)';
+    ctx.fillStyle = theme.isLight ? '#ffffff' : 'rgba(11, 18, 28, 0.90)';
     ctx.fill();
-    ctx.lineWidth = ol.charging ? 1.6 : 1.1;
-    ctx.strokeStyle = ol.charging ? pillColor : 'rgba(56, 189, 248, 0.45)';
+    ctx.lineWidth = ol.charging || theme.isLight ? 1.8 : 1.1;
+    ctx.strokeStyle = ol.charging
+      ? pillColor
+      : theme.isLight
+      ? theme.accent
+      : 'rgba(56, 189, 248, 0.45)';
     ctx.stroke();
     ctx.shadowBlur = 0;
 
-    ctx.fillStyle = ol.charging ? pillColor : '#bae6fd';
+    ctx.fillStyle = ol.charging ? pillColor : theme.isLight ? theme.ink : '#bae6fd';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, width * 0.5, bannerY + (ol.charging ? 14 : 14.5));
@@ -132,7 +155,7 @@ export function drawOperatorLockOverlay(ctx, state, timeMs) {
     if (ol.charging) {
       const barPad = 10;
       const barW = (pillW - barPad * 2) * ol.progress;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.fillStyle = theme.isLight ? 'rgba(15, 23, 42, 0.12)' : 'rgba(255, 255, 255, 0.08)';
       ctx.fillRect(pillX + barPad, bannerY + pillH - 7, pillW - barPad * 2, 3);
       ctx.fillStyle = pillColor;
       ctx.fillRect(pillX + barPad, bannerY + pillH - 7, barW, 3);
@@ -303,13 +326,13 @@ export function drawOperatorLockOverlay(ctx, state, timeMs) {
     }
     ctx.beginPath();
     ctx.roundRect(bx, bannerY, bw, bh, 7);
-    ctx.fillStyle = `rgba(10, 28, 26, ${0.9 * fade})`;
+    ctx.fillStyle = theme.isLight ? `rgba(255, 255, 255, ${0.96 * fade})` : `rgba(10, 28, 26, ${0.9 * fade})`;
     ctx.fill();
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = `rgba(56, 217, 169, ${0.92 * fade})`;
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = theme.isLight ? `rgba(4, 120, 87, ${0.95 * fade})` : `rgba(56, 217, 169, ${0.92 * fade})`;
     ctx.stroke();
     ctx.shadowBlur = 0;
-    ctx.fillStyle = `rgba(167, 243, 208, ${0.98 * fade})`;
+    ctx.fillStyle = theme.isLight ? `rgba(4, 120, 87, ${fade})` : `rgba(167, 243, 208, ${0.98 * fade})`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(bannerText, width * 0.5, bannerY + bh * 0.5);
@@ -317,17 +340,17 @@ export function drawOperatorLockOverlay(ctx, state, timeMs) {
   } else if (ol.idleRemainingMs > 0 && ol.idleRemainingMs < 2400) {
     const secs = (ol.idleRemainingMs / 1000).toFixed(1);
     const pauseText = `OPERATOR PAUSED · Unlocking in ${secs}s`;
-    ctx.font = '600 11px "IBM Plex Mono", ui-monospace, Menlo, monospace';
+    ctx.font = '700 11px "IBM Plex Mono", ui-monospace, Menlo, monospace';
     const pw = ctx.measureText(pauseText).width + 28;
     const px = (width - pw) * 0.5;
     ctx.beginPath();
     ctx.roundRect(px, bannerY, pw, 26, 6);
-    ctx.fillStyle = 'rgba(24, 20, 12, 0.88)';
+    ctx.fillStyle = theme.isLight ? 'rgba(255, 255, 255, 0.96)' : 'rgba(24, 20, 12, 0.88)';
     ctx.fill();
-    ctx.lineWidth = 1.2;
-    ctx.strokeStyle = 'rgba(245, 158, 11, 0.72)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = theme.isLight ? theme.amberBright : 'rgba(245, 158, 11, 0.72)';
     ctx.stroke();
-    ctx.fillStyle = '#fbbf24';
+    ctx.fillStyle = theme.amber;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(pauseText, width * 0.5, bannerY + 13);

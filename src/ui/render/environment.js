@@ -1,9 +1,11 @@
+import { getTheme } from '../../config/theme.js';
 import { HUD_HEIGHT, TRAY_WIDTH, getTrashZoneRect } from '../../state.js';
 import { drawArSubjectFocus } from './jarvisOverlay.js';
 
 export function drawBackground(ctx, state) {
   const { width, height } = state;
-  // Always clear to transparent: CSS body (#111315) & hardware 720p/1080p #webcam sit directly behind #lab-canvas
+  const theme = getTheme(state);
+  // Always clear to transparent: CSS body (var(--bench-bg)) & hardware 720p/1080p #webcam sit directly behind #lab-canvas
   ctx.clearRect(0, 0, width, height);
 
   drawArSubjectFocus(ctx, state);
@@ -16,8 +18,6 @@ export function drawBackground(ctx, state) {
   const step = zoom < 0.7 ? 72 : 36;
   const majorEvery = zoom < 0.7 ? 2 : 4;
   const gridRight = width - TRAY_WIDTH;
-  const dotAlpha = state.viewMode === 'ar' ? 0.18 : 0.22;
-  const crossAlpha = state.viewMode === 'ar' ? 0.28 : 0.34;
 
   const worldLeft = (0 - panX) / zoom;
   const worldRight = (gridRight - panX) / zoom;
@@ -42,7 +42,7 @@ export function drawBackground(ctx, state) {
   const arm = 3.5 * invZ;
 
   // Pass 1: minor dots (single fillStyle)
-  ctx.fillStyle = `rgba(110, 119, 129, ${dotAlpha})`;
+  ctx.fillStyle = theme.gridDot;
   for (let ix = ixStart; ix <= ixEnd; ix++) {
     const x = ix * step;
     const majorX = ix % majorEvery === 0;
@@ -53,8 +53,8 @@ export function drawBackground(ctx, state) {
   }
 
   // Pass 2: major fiducial crosshairs (single stroke path)
-  ctx.strokeStyle = `rgba(139, 148, 158, ${crossAlpha})`;
-  ctx.lineWidth = invZ;
+  ctx.strokeStyle = theme.gridCross;
+  ctx.lineWidth = (theme.isLight ? 1.3 : 1) * invZ;
   ctx.beginPath();
   for (let ix = ixStart; ix <= ixEnd; ix++) {
     if (ix % majorEvery !== 0) continue;
@@ -73,17 +73,27 @@ export function drawBackground(ctx, state) {
 }
 
 export function drawEmptyPrompt(ctx, state) {
+  const theme = getTheme(state);
   const cx = (state.width - TRAY_WIDTH) / 2;
   const cy = HUD_HEIGHT + (state.height - HUD_HEIGHT) / 2;
 
   ctx.save();
+  if (theme.isLight && state.viewMode === 'ar') {
+    ctx.beginPath();
+    ctx.roundRect(cx - 250, cy - 40, 500, 74, 10);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = theme.hairlineStrong;
+    ctx.stroke();
+  }
   ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(236, 238, 241, 0.78)';
-  ctx.font = '600 20px "Space Grotesk", -apple-system, sans-serif';
+  ctx.fillStyle = theme.ink;
+  ctx.font = '700 20px "Space Grotesk", -apple-system, sans-serif';
   ctx.fillText('Empty workbench', cx, cy - 12);
 
-  ctx.fillStyle = 'rgba(139, 148, 158, 0.85)';
-  ctx.font = '400 13px "IBM Plex Mono", monospace';
+  ctx.fillStyle = theme.inkMuted;
+  ctx.font = '500 13px "IBM Plex Mono", monospace';
   ctx.fillText(
     'Pinch and pull a part left from the tray, or pick a preset demo above.',
     cx,
@@ -93,6 +103,7 @@ export function drawEmptyPrompt(ctx, state) {
 }
 
 export function drawTrashZone(ctx, state) {
+  const theme = getTheme(state);
   const tz = getTrashZoneRect(state.width, state.height);
   const active = state.hands.some((h) => h.interaction.overTrash);
   const dragging = state.hands.some((h) => h.interaction.mode === 'drag-node');
@@ -100,23 +111,37 @@ export function drawTrashZone(ctx, state) {
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(tz.x, tz.y, tz.w, tz.h, 8);
-  ctx.fillStyle = active
-    ? 'rgba(239, 68, 68, 0.24)'
-    : dragging
-    ? 'rgba(32, 36, 42, 0.92)'
-    : 'rgba(23, 26, 30, 0.76)';
+  if (theme.isLight) {
+    ctx.fillStyle = active ? '#fee2e2' : dragging ? '#fff7ed' : '#ffffff';
+  } else {
+    ctx.fillStyle = active
+      ? 'rgba(239, 68, 68, 0.24)'
+      : dragging
+      ? 'rgba(32, 36, 42, 0.92)'
+      : 'rgba(23, 26, 30, 0.76)';
+  }
   ctx.fill();
 
-  ctx.lineWidth = active ? 2 : 1;
+  ctx.lineWidth = active ? 2.2 : 1.5;
   ctx.strokeStyle = active
-    ? '#ef4444'
+    ? theme.red
     : dragging
-    ? 'rgba(239, 68, 68, 0.55)'
-    : '#2a3038';
+    ? theme.isLight
+      ? '#dc2626'
+      : 'rgba(239, 68, 68, 0.55)'
+    : theme.hairlineStrong;
   ctx.stroke();
 
-  ctx.strokeStyle = active ? '#fecaca' : dragging ? '#fca5a5' : '#8b949e';
-  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = active
+    ? theme.isLight
+      ? '#991b1b'
+      : '#fecaca'
+    : dragging
+    ? theme.isLight
+      ? '#dc2626'
+      : '#fca5a5'
+    : theme.inkMuted;
+  ctx.lineWidth = 1.9;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.beginPath();
@@ -132,8 +157,12 @@ export function drawTrashZone(ctx, state) {
   ctx.lineTo(tz.cx + 9, tz.cy - 10);
   ctx.stroke();
 
-  ctx.fillStyle = active ? '#fecaca' : '#8b949e';
-  ctx.font = '500 10px "IBM Plex Mono", monospace';
+  ctx.fillStyle = active
+    ? theme.isLight
+      ? '#991b1b'
+      : '#fecaca'
+    : theme.inkMuted;
+  ctx.font = '600 10.5px "IBM Plex Mono", monospace';
   ctx.textAlign = 'center';
   ctx.fillText(active ? 'Drop' : 'Trash', tz.cx, tz.cy + 25);
   ctx.restore();

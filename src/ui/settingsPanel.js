@@ -63,6 +63,7 @@ export class SettingsController {
       });
     };
 
+    bindSelect(this.el.theme, 'theme', false);
     bindSelect(this.el.canvasDpr, 'canvasDprCap', true);
     bindSelect(this.el.holoDpr, 'hologramDprCap', true);
     bindSelect(this.el.particles, 'particleDensity', false);
@@ -97,6 +98,13 @@ export class SettingsController {
       const val = Math.max(0, Math.min(0.16, Number(e.target.value) / 100));
       this._updateField('crowdMinHandSize', val);
     });
+
+    if (this.el.themeToggleBtn) {
+      this.el.themeToggleBtn.addEventListener('click', () => {
+        const next = this.state.settings.theme === 'dark' ? 'light' : 'dark';
+        this._updateField('theme', next);
+      });
+    }
 
     this.el.relockBtn.addEventListener('click', () => {
       this.onRelockOperator();
@@ -154,6 +162,15 @@ export class SettingsController {
     } else {
       this.el.profileDesc.textContent =
         'Custom mix of High-End and Low-End performance settings. Click a preset above to snap back.';
+    }
+
+    if (this.el.theme) {
+      this.el.theme.value = s.theme || 'light';
+    }
+    if (this.el.themeToggleBtn) {
+      const isDark = s.theme === 'dark';
+      this.el.themeToggleBtn.textContent = isDark ? '🌙' : '☀️';
+      this.el.themeToggleBtn.classList.toggle('active', !isDark);
     }
 
     this.el.canvasDpr.value = String(s.canvasDprCap);

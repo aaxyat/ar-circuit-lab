@@ -81,6 +81,10 @@
           Audio on
         </button>
 
+        <button id="btn-theme-toggle" class="hud-btn icon-btn" type="button" title="Toggle Daylight Light / Dark theme">
+          ☀️
+        </button>
+
         <button id="btn-settings" class="hud-btn settings-trigger" type="button" title="System &amp; quality settings">
           <span>Settings</span>
           <span id="settings-tier-pill" class="tier-pill tier-high">HI</span>
@@ -140,6 +144,14 @@
       <div class="settings-scroll">
         <section class="settings-section">
           <h3 class="settings-section-title">Graphics &amp; Visuals</h3>
+
+          <div class="setting-row">
+            <label for="set-theme">Projector Theme</label>
+            <select id="set-theme" class="setting-select">
+              <option value="light">☀️ Daylight Light</option>
+              <option value="dark">🌙 Dark Studio</option>
+            </select>
+          </div>
 
           <div class="setting-row">
             <label for="set-canvas-dpr">Canvas DPR</label>

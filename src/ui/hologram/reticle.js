@@ -1,4 +1,5 @@
 import { COMPONENT_DEFS } from '../../config/components.js';
+import { getTheme } from '../../config/theme.js';
 import { getNodeById } from '../../state.js';
 
 const SCANLINE_CACHE = new Map();
@@ -120,31 +121,42 @@ export function drawTwoHandReticle(ctx, state, timeMs) {
   const th = state.twoHand;
   if (!th.active || !th.bothPinching || state.hologram.active) return;
 
+  const theme = getTheme(state);
+  const colPrimary = theme.isLight ? '#0369a1' : '#22d3ee';
+  const colBright = theme.isLight ? '#0284c7' : '#67e8f9';
+
   ctx.save();
   // Virtual touchscreen fingertip ripple rings on index tips lm[8]
   for (const hand of [th.handA, th.handB]) {
+    if (theme.isLight) {
+      ctx.beginPath();
+      ctx.arc(hand.x, hand.y, 17, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
     ctx.beginPath();
     ctx.arc(hand.x, hand.y, 17, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(34, 211, 238, 0.42)';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = theme.isLight ? 'rgba(3, 105, 161, 0.65)' : 'rgba(34, 211, 238, 0.42)';
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
     ctx.beginPath();
     ctx.arc(hand.x, hand.y, 9, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(103, 232, 249, 0.95)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = colBright;
+    ctx.lineWidth = 2.4;
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(hand.x, hand.y, 2.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#ffffff';
+    ctx.arc(hand.x, hand.y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = theme.isLight ? '#0f172a' : '#ffffff';
     ctx.fill();
   }
 
   ctx.setLineDash([6, 6]);
   ctx.lineDashOffset = -timeMs * 0.05;
-  ctx.strokeStyle = 'rgba(34, 211, 238, 0.85)';
-  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = theme.isLight ? 'rgba(3, 105, 161, 0.9)' : 'rgba(34, 211, 238, 0.85)';
+  ctx.lineWidth = theme.isLight ? 2.4 : 1.8;
   ctx.beginPath();
   ctx.moveTo(th.handA.x, th.handA.y);
   ctx.lineTo(th.handB.x, th.handB.y);
@@ -158,8 +170,12 @@ export function drawTwoHandReticle(ctx, state, timeMs) {
   // Central holographic iris ring
   ctx.beginPath();
   ctx.arc(th.centerX, th.centerY, radius, 0, Math.PI * 2);
-  ctx.strokeStyle = targetedDef ? 'rgba(34, 211, 238, 0.72)' : 'rgba(148, 163, 184, 0.55)';
-  ctx.lineWidth = targetedDef ? 2 : 1.4;
+  ctx.strokeStyle = targetedDef
+    ? colPrimary
+    : theme.isLight
+    ? 'rgba(51, 65, 85, 0.7)'
+    : 'rgba(148, 163, 184, 0.55)';
+  ctx.lineWidth = targetedDef ? 2.4 : 1.6;
   ctx.stroke();
 
   if (th.expandProgress > 0.04) {
@@ -171,8 +187,8 @@ export function drawTwoHandReticle(ctx, state, timeMs) {
       -Math.PI / 2,
       -Math.PI / 2 + Math.PI * 2 * th.expandProgress
     );
-    ctx.strokeStyle = '#22d3ee';
-    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = colPrimary;
+    ctx.lineWidth = 3.6;
     ctx.stroke();
   }
 
@@ -185,9 +201,15 @@ export function drawTwoHandReticle(ctx, state, timeMs) {
     label = `☝️☝️ SPREAD TO EXPAND ${targetedDef.shortName.toUpperCase()}`;
   }
 
-  ctx.fillStyle = targetedDef ? '#22d3ee' : '#94a3b8';
-  ctx.font = '600 10.5px ui-monospace, Menlo, monospace';
+  ctx.font = '700 10.5px ui-monospace, Menlo, monospace';
   ctx.textAlign = 'center';
+  if (theme.textHalo) {
+    ctx.lineWidth = 4;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = theme.textHalo;
+    ctx.strokeText(label, th.centerX, th.centerY - radius - 10);
+  }
+  ctx.fillStyle = targetedDef ? colPrimary : theme.inkMuted;
   ctx.fillText(label, th.centerX, th.centerY - radius - 10);
 
   if (targetedNode && targetedDef) {
@@ -195,7 +217,7 @@ export function drawTwoHandReticle(ctx, state, timeMs) {
     const sy = targetedNode.y * state.camera.zoom + state.camera.panY;
     const bw = (targetedDef.w + 26) * state.camera.zoom;
     const bh = (targetedDef.h + 26) * state.camera.zoom;
-    drawCornerBrackets(ctx, sx - bw * 0.5, sy - bh * 0.5, bw, bh, 14, 'rgba(34, 211, 238, 0.95)', 2.2);
+    drawCornerBrackets(ctx, sx - bw * 0.5, sy - bh * 0.5, bw, bh, 14, colPrimary, 2.6);
   }
 
   ctx.restore();

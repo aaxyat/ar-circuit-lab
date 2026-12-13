@@ -1,3 +1,4 @@
+import { getTheme } from '../../config/theme.js';
 import { getNodeById, getPinWorldPos, screenToWorld } from '../../state.js';
 
 export function getWireArchDir(p1, p2) {
@@ -62,23 +63,25 @@ export function evalCubicBezier(p, t) {
   };
 }
 
-export function getPinColor(kind) {
+export function getPinColor(kind, theme = null) {
+  const isLight = Boolean(theme?.isLight);
   switch (kind) {
     case 'pwr':
-      return '#f59e0b';
+      return isLight ? '#d97706' : '#f59e0b';
     case 'gnd':
-      return '#8b949e';
+      return isLight ? '#475569' : '#8b949e';
     case 'sig':
-      return '#38bdf8';
+      return isLight ? '#0284c7' : '#38bdf8';
     case 'eth':
-      return '#60a5fa';
+      return isLight ? '#1d4ed8' : '#60a5fa';
     default:
-      return '#38d9a9';
+      return isLight ? '#059669' : '#38d9a9';
   }
 }
 
 export function drawWires(ctx, state, time) {
-  const glowOn = Boolean(state.settings?.glowEffects);
+  const theme = getTheme(state);
+  const glowOn = Boolean(state.settings?.glowEffects) && !theme.isLight;
   const density = state.settings?.particleDensity || 'high';
 
   for (const wire of state.wires) {
@@ -95,33 +98,54 @@ export function drawWires(ctx, state, time) {
     const isEnergized =
       wire.sim.shorted || wire.sim.storm || wire.sim.activeNetwork || wire.sim.activePower;
 
-    let color = '#464f5b';
+    let color = theme.wireIdle;
     if (wire.sim.shorted || wire.sim.storm) {
-      color = '#ef4444';
+      color = theme.red;
     } else if (wire.sim.activeNetwork) {
-      color = '#60a5fa';
+      color = theme.blue;
     } else if (wire.sim.activePower) {
-      color = '#38d9a9';
+      color = theme.emeraldBright;
     } else if (p1.pin.kind === 'eth') {
-      color = '#3b5b8c';
+      color = theme.wireEthIdle;
     }
 
     ctx.save();
+    if (theme.wireHalo) {
+      ctx.beginPath();
+      ctx.moveTo(curve.x1, curve.y1);
+      ctx.bezierCurveTo(curve.cx1, curve.cy1, curve.cx2, curve.cy2, curve.x2, curve.y2);
+      ctx.lineWidth = isHovered ? 8.5 : 6.8;
+      ctx.strokeStyle = theme.wireHalo;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
     if (glowOn && (isHovered || isEnergized)) {
-      ctx.shadowColor = isHovered ? '#ef4444' : color;
+      ctx.shadowColor = isHovered ? theme.red : color;
       ctx.shadowBlur = 11;
     }
     ctx.beginPath();
     ctx.moveTo(curve.x1, curve.y1);
     ctx.bezierCurveTo(curve.cx1, curve.cy1, curve.cx2, curve.cy2, curve.x2, curve.y2);
-    ctx.lineWidth = isHovered ? 5 : 3.2;
-    ctx.strokeStyle = isHovered ? '#ef4444' : color;
+    ctx.lineWidth = isHovered ? 5.6 : theme.isLight ? 4.0 : 3.2;
+    ctx.strokeStyle = isHovered ? theme.red : color;
     ctx.lineCap = 'round';
     ctx.stroke();
     ctx.restore();
 
     // Animated energy beads / network packets
     if (density !== 'off') {
+      const drawBead = (pt, r, fill, border = null) => {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        if (border) {
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = border;
+          ctx.stroke();
+        }
+      };
+
       if (wire.sim.storm || wire.sim.shorted) {
         let stormSpeed = 0.0022;
         if (wire.sim.storm) {
@@ -133,37 +157,31 @@ export function drawWires(ctx, state, time) {
           const rawT = (time * stormSpeed + i / count) % 1;
           const t = wire.sim.shorted && wire.sim.flowDir < 0 ? 1 - rawT : rawT;
           const pt = evalCubicBezier(curve, t);
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
-          ctx.fillStyle = '#fca5a5';
-          ctx.fill();
+          drawBead(pt, 5, theme.isLight ? '#fef2f2' : '#fca5a5', theme.isLight ? '#b91c1c' : null);
         }
       } else if (wire.sim.activeNetwork) {
         const t1 = (time * 0.0009) % 1;
         const packets =
           density === 'low'
-            ? [[t1, '#93c5fd']]
+            ? [[t1, theme.isLight ? '#ffffff' : '#93c5fd', theme.isLight ? '#1d4ed8' : null]]
             : [
-                [t1, '#93c5fd'],
-                [1 - ((time * 0.00075 + 0.5) % 1), '#f59e0b'],
+                [t1, theme.isLight ? '#ffffff' : '#93c5fd', theme.isLight ? '#1d4ed8' : null],
+                [1 - ((time * 0.00075 + 0.5) % 1), theme.amberBright, theme.isLight ? '#ffffff' : null],
               ];
-        for (const [t, c] of packets) {
-          const pt = evalCubicBezier(curve, t);
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
-          ctx.fillStyle = c;
-          ctx.fill();
+        for (const [t, c, border] of packets) {
+          drawBead(evalCubicBezier(curve, t), 4.5, c, border);
         }
       } else if (wire.sim.activePower) {
         const count = density === 'low' ? 1 : 2;
         for (let i = 0; i < count; i++) {
           const rawT = (time * 0.00075 + i / count) % 1;
           const t = wire.sim.flowDir < 0 ? 1 - rawT : rawT;
-          const pt = evalCubicBezier(curve, t);
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, 3.5, 0, Math.PI * 2);
-          ctx.fillStyle = '#f59e0b';
-          ctx.fill();
+          drawBead(
+            evalCubicBezier(curve, t),
+            theme.isLight ? 4.4 : 3.5,
+            theme.isLight ? '#f59e0b' : '#f59e0b',
+            theme.isLight ? '#ffffff' : null
+          );
         }
       }
     }
@@ -172,10 +190,10 @@ export function drawWires(ctx, state, time) {
     const mid = evalCubicBezier(curve, 0.5);
     ctx.save();
     ctx.beginPath();
-    ctx.arc(mid.x, mid.y, isHovered ? 10 : 5, 0, Math.PI * 2);
-    ctx.fillStyle = isHovered ? '#ef4444' : '#171a1e';
+    ctx.arc(mid.x, mid.y, isHovered ? 10.5 : theme.isLight ? 6 : 5, 0, Math.PI * 2);
+    ctx.fillStyle = isHovered ? theme.red : theme.pinFill;
     ctx.fill();
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = theme.isLight ? 2 : 1.6;
     ctx.strokeStyle = isHovered ? '#ffffff' : color;
     ctx.stroke();
 
@@ -194,6 +212,7 @@ export function drawWires(ctx, state, time) {
 }
 
 export function drawActiveWirePreview(ctx, state, time) {
+  const theme = getTheme(state);
   const splice = state.wireSplice;
   const spliceWorld =
     splice.active && splice.canConnect ? screenToWorld(splice.midX, splice.midY) : null;
@@ -205,15 +224,24 @@ export function drawActiveWirePreview(ctx, state, time) {
     const end = spliceWorld || inter.snapTarget || screenToWorld(h.x, h.y);
     const curve = getWireCurvePoints(start.x, start.y, end.x, end.y);
     const snapped = Boolean(inter.snapTarget || spliceWorld);
+    const lineCol = snapped ? theme.emeraldBright : h.id === 1 ? theme.accent : theme.amberBright;
 
     ctx.save();
+    if (theme.wireHalo) {
+      ctx.beginPath();
+      ctx.moveTo(curve.x1, curve.y1);
+      ctx.bezierCurveTo(curve.cx1, curve.cy1, curve.cx2, curve.cy2, curve.x2, curve.y2);
+      ctx.lineWidth = 6.5;
+      ctx.strokeStyle = theme.wireHalo;
+      ctx.stroke();
+    }
     ctx.setLineDash([7, 5]);
     ctx.lineDashOffset = -(time * 0.04);
     ctx.beginPath();
     ctx.moveTo(curve.x1, curve.y1);
     ctx.bezierCurveTo(curve.cx1, curve.cy1, curve.cx2, curve.cy2, curve.x2, curve.y2);
-    ctx.lineWidth = 3.2;
-    ctx.strokeStyle = snapped ? '#38d9a9' : h.id === 1 ? '#67e8f9' : '#f59e0b';
+    ctx.lineWidth = theme.isLight ? 4.0 : 3.2;
+    ctx.strokeStyle = lineCol;
     ctx.stroke();
     ctx.restore();
 
@@ -222,8 +250,8 @@ export function drawActiveWirePreview(ctx, state, time) {
       ctx.save();
       ctx.beginPath();
       ctx.arc(snap.x, snap.y, 16, 0, Math.PI * 2);
-      ctx.strokeStyle = '#38d9a9';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = theme.emeraldBright;
+      ctx.lineWidth = 2.8;
       ctx.stroke();
       ctx.restore();
     }
@@ -231,8 +259,9 @@ export function drawActiveWirePreview(ctx, state, time) {
 }
 
 export function drawWireSpliceIndicator(ctx, state, timeMs) {
+  const theme = getTheme(state);
   const sp = state.wireSplice;
-  const glowOn = Boolean(state.settings?.glowEffects);
+  const glowOn = Boolean(state.settings?.glowEffects) && !theme.isLight;
 
   // Expanding weld confirmation burst after two mid-air wires snap together
   const flashAge = timeMs - (sp.flashAtMs || 0);
@@ -242,10 +271,12 @@ export function drawWireSpliceIndicator(ctx, state, timeMs) {
     const alpha = 1 - u;
     ctx.save();
     if (glowOn) {
-      ctx.shadowColor = '#38d9a9';
+      ctx.shadowColor = theme.emeraldBright;
       ctx.shadowBlur = 14 * alpha;
     }
-    ctx.strokeStyle = `rgba(56, 217, 169, ${0.95 * alpha})`;
+    ctx.strokeStyle = theme.isLight
+      ? `rgba(5, 150, 105, ${0.95 * alpha})`
+      : `rgba(56, 217, 169, ${0.95 * alpha})`;
     ctx.lineWidth = 3 * alpha;
     ctx.beginPath();
     ctx.arc(sp.flashX, sp.flashY, 14 + ease * 54, 0, Math.PI * 2);
@@ -255,7 +286,7 @@ export function drawWireSpliceIndicator(ctx, state, timeMs) {
 
   if (!sp.active) return;
 
-  const col = sp.canConnect ? '#38d9a9' : '#ef4444';
+  const col = sp.canConnect ? theme.emeraldBright : theme.red;
   const pulse = 0.5 + 0.5 * Math.sin(timeMs * 0.012);
   const ringR = sp.ready ? 22 + pulse * 5 : 28;
 
@@ -266,20 +297,26 @@ export function drawWireSpliceIndicator(ctx, state, timeMs) {
   }
   ctx.beginPath();
   ctx.arc(sp.midX, sp.midY, ringR, 0, Math.PI * 2);
-  ctx.fillStyle = sp.canConnect ? 'rgba(16, 185, 129, 0.16)' : 'rgba(239, 68, 68, 0.16)';
+  ctx.fillStyle = sp.canConnect
+    ? theme.isLight
+      ? 'rgba(5, 150, 105, 0.22)'
+      : 'rgba(16, 185, 129, 0.16)'
+    : 'rgba(220, 38, 38, 0.22)';
   ctx.fill();
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 2.4;
   ctx.strokeStyle = col;
   ctx.stroke();
   ctx.shadowBlur = 0;
 
-  ctx.fillStyle = col;
+  const label = sp.canConnect ? (sp.ready ? 'WELDING WIRE…' : 'SNAP TO CONNECT') : 'INCOMPATIBLE PINS';
   ctx.font = '700 10.5px "IBM Plex Mono", ui-monospace, Menlo, monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(
-    sp.canConnect ? (sp.ready ? 'WELDING WIRE…' : 'SNAP TO CONNECT') : 'INCOMPATIBLE PINS',
-    sp.midX,
-    sp.midY - ringR - 10
-  );
+  if (theme.textHalo) {
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = theme.textHalo;
+    ctx.strokeText(label, sp.midX, sp.midY - ringR - 10);
+  }
+  ctx.fillStyle = col;
+  ctx.fillText(label, sp.midX, sp.midY - ringR - 10);
   ctx.restore();
 }

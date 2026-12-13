@@ -23,7 +23,8 @@ export const SYSTEM_PROFILES = {
     showGrid: true,
     twoHandEnabled: true,
     autoRotateHolo: true,
-    arBrightness: 0.68,
+    theme: 'light',
+    arBrightness: 0.9,
     handSmoothing: 0.5,
     crowdMinHandSize: 0.07,
     operatorLockMode: 'biometric',
@@ -49,7 +50,8 @@ export const SYSTEM_PROFILES = {
     showGrid: true,
     twoHandEnabled: true,
     autoRotateHolo: true,
-    arBrightness: 0.68,
+    theme: 'light',
+    arBrightness: 0.9,
     handSmoothing: 0.5,
     crowdMinHandSize: 0.07,
     operatorLockMode: 'double',
@@ -85,12 +87,14 @@ const ALLOWED_HOLO_DPR = new Set([0.75, 1, 1.25, 2]);
 const ALLOWED_PARTICLES = new Set(['off', 'low', 'high']);
 const ALLOWED_LOCK_MODES = new Set(['off', 'single', 'double', 'biometric']);
 const ALLOWED_IDLE_SLEEP = new Set([0, 1, 2, 5]);
+const ALLOWED_THEMES = new Set(['light', 'dark']);
 
 export function createDefaultSettings(profile = 'high') {
   const key = profile === 'low' ? 'low' : 'high';
   const base = SYSTEM_PROFILES[key];
   return {
     profile: key,
+    theme: base.theme,
     cameraRes: base.cameraRes,
     trackingRateHz: base.trackingRateHz,
     trackingInputWidth: base.trackingInputWidth,
@@ -158,6 +162,7 @@ function sanitizeSettings(raw) {
   if (typeof raw.showGrid === 'boolean') clean.showGrid = raw.showGrid;
   if (typeof raw.twoHandEnabled === 'boolean') clean.twoHandEnabled = raw.twoHandEnabled;
   if (typeof raw.autoRotateHolo === 'boolean') clean.autoRotateHolo = raw.autoRotateHolo;
+  if (ALLOWED_THEMES.has(raw.theme)) clean.theme = raw.theme;
 
   if (typeof raw.arBrightness === 'number' && Number.isFinite(raw.arBrightness)) {
     clean.arBrightness = Math.max(0.35, Math.min(1.0, raw.arBrightness));

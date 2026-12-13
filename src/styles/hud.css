@@ -10,9 +10,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 14px;
+  background: #ffffff;
+  border-bottom: 1.5px solid var(--hairline-strong);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+  z-index: 20;
+}
+
+body.theme-dark #hud-top {
   background: rgba(23, 26, 30, 0.96);
   border-bottom: 1px solid var(--hairline);
-  z-index: 20;
+  box-shadow: none;
 }
 
 .hud-brand {
@@ -58,12 +65,12 @@
   height: 34px;
   padding: 0 10px;
   border-radius: 6px;
-  border: 1px solid var(--hairline);
+  border: 1.5px solid var(--hairline);
   background: var(--control-bg);
   color: var(--ink);
   font-family: inherit;
   font-size: 0.82rem;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
   white-space: nowrap;
@@ -100,12 +107,19 @@
 }
 
 .segmented-control .hud-btn.active {
-  background: var(--control-hover);
+  background: var(--amber-bg);
   color: var(--amber);
-  border-color: var(--hairline-strong);
+  border-color: var(--amber);
 }
 
 .hud-btn.active {
+  background: var(--amber-bg);
+  color: var(--amber);
+  border-color: var(--amber);
+}
+
+body.theme-dark .segmented-control .hud-btn.active,
+body.theme-dark .hud-btn.active {
   background: var(--control-hover);
   color: var(--amber);
   border-color: var(--hairline-strong);
@@ -118,10 +132,22 @@
 }
 
 .hud-btn.danger {
-  color: #fca5a5;
+  color: #b91c1c;
+  border-color: rgba(220, 38, 38, 0.35);
 }
 
 .hud-btn.danger:hover {
+  border-color: var(--fault-red);
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+body.theme-dark .hud-btn.danger {
+  color: #fca5a5;
+  border-color: var(--hairline);
+}
+
+body.theme-dark .hud-btn.danger:hover {
   border-color: rgba(239, 68, 68, 0.55);
   background: rgba(239, 68, 68, 0.14);
   color: #fecaca;
@@ -184,26 +210,48 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 14px;
+  padding: 7px 16px;
   border-radius: 6px;
-  background: rgba(23, 26, 30, 0.88);
-  border: 1px solid var(--hairline);
-  color: var(--ink-muted);
+  background: rgba(255, 255, 255, 0.96);
+  border: 1.5px solid var(--hairline-strong);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.12);
+  color: var(--ink);
   font-family: 'SF Mono', ui-monospace, Menlo, monospace;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
+  font-weight: 600;
   pointer-events: none;
   z-index: 15;
   white-space: nowrap;
+}
+
+body.theme-dark .gesture-hint {
+  background: rgba(23, 26, 30, 0.88);
+  border: 1px solid var(--hairline);
+  box-shadow: none;
+  color: var(--ink-muted);
+  font-weight: 400;
 }
 
 .hint-sep {
   color: var(--hairline-strong);
 }
 
-@media (max-width: 1340px) {
+#btn-theme-toggle {
+  padding: 0 8px;
+}
+
+@media (max-width: 1420px) {
   #hud-top {
     padding: 0 12px;
     gap: 8px;
+  }
+
+  .hud-brand {
+    flex-shrink: 0;
+  }
+
+  .hud-brand h1 {
+    font-size: 0.92rem;
   }
 
   .brand-tag {
@@ -212,16 +260,22 @@
 
   .hud-controls {
     gap: 4px;
+    min-width: 0;
+  }
+
+  .hud-select {
+    max-width: 156px;
+    text-overflow: ellipsis;
   }
 
   .hud-btn,
   .hud-select {
-    padding: 0 8px;
-    font-size: 0.77rem;
+    padding: 0 7px;
+    font-size: 0.76rem;
   }
 
   .segmented-control .hud-btn {
-    padding: 0 8px;
+    padding: 0 7px;
   }
 
   .status-badge {

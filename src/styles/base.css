@@ -1,4 +1,24 @@
 :root {
+  --bench-bg: #f4f7fb;
+  --chassis: #ffffff;
+  --control-bg: #f1f5f9;
+  --control-hover: #e2e8f0;
+  --hairline: #cbd5e1;
+  --hairline-strong: #64748b;
+  --ink: #0f172a;
+  --ink-muted: #334155;
+  --ink-dim: #475569;
+  --amber: #b45309;
+  --amber-bg: #fef3c7;
+  --phosphor: #047857;
+  --phosphor-bg: #ecfdf5;
+  --patch-blue: #1d4ed8;
+  --fault-red: #dc2626;
+  --hud-height: 60px;
+  --ar-brightness: 0.9;
+}
+
+body.theme-dark {
   --bench-bg: #111315;
   --chassis: #171a1e;
   --control-bg: #20242a;
@@ -9,11 +29,11 @@
   --ink-muted: #8b949e;
   --ink-dim: #6e7781;
   --amber: #f59e0b;
+  --amber-bg: rgba(245, 158, 11, 0.14);
   --phosphor: #38d9a9;
+  --phosphor-bg: rgba(56, 217, 169, 0.14);
   --patch-blue: #60a5fa;
   --fault-red: #ef4444;
-  --hud-height: 60px;
-  --ar-brightness: 0.68;
 }
 
 * {
@@ -54,11 +74,15 @@ body.ar-active #webcam {
 .holo-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(3, 9, 18, 0.84);
+  background: rgba(241, 245, 249, 0.94);
   opacity: 0;
   pointer-events: none;
   z-index: 1;
   transition: opacity 0.22s ease;
+}
+
+body.theme-dark .holo-backdrop {
+  background: rgba(3, 9, 18, 0.84);
 }
 
 body.hologram-open .holo-backdrop {
@@ -66,9 +90,13 @@ body.hologram-open .holo-backdrop {
 }
 
 body.fx-glass-hud .holo-backdrop {
-  background: rgba(3, 9, 18, 0.76);
+  background: rgba(241, 245, 249, 0.86);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+}
+
+body.theme-dark.fx-glass-hud .holo-backdrop {
+  background: rgba(3, 9, 18, 0.76);
 }
 
 #holo-3d-canvas {

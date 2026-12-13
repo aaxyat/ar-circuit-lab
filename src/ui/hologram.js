@@ -1,5 +1,6 @@
 import { CATEGORIES, COMPONENT_DEFS } from '../config/components.js';
 import { HOLOGRAM_DATA } from '../config/hologramData.js';
+import { getTheme } from '../config/theme.js';
 import { getNodeById } from '../state.js';
 import { renderComponent3D } from './hologram3dEngine.js';
 import {
@@ -50,9 +51,11 @@ export function renderHologramOverlay(ctx, state, timeMs) {
   const t = 1 - Math.pow(1 - p, 3); // Cubic ease-out
   const alphaScale = Math.max(0, Math.min(1, t));
 
+  const theme = getTheme(state);
   const node = h.nodeId ? getNodeById(h.nodeId) : null;
   const telemetry = getTelemetryStatus(node);
-  const accent = telemetry.overrideColor || data.accent || '#22d3ee';
+  const rawAccent = telemetry.overrideColor || data.accent || '#22d3ee';
+  const accent = theme.isLight ? (telemetry.overrideColor || theme.holoWire3dAccent) : rawAccent;
 
   const stageCx = width * 0.5;
   const stageCy = height * 0.49;
@@ -64,14 +67,16 @@ export function renderHologramOverlay(ctx, state, timeMs) {
   const holo3d = renderComponent3D(h.componentType, width, height, state, timeMs, accent, telemetry);
   const isDomComposited = Boolean(holo3d && holo3d.domComposited);
 
-  const glowOn = Boolean(state.settings?.glowEffects);
+  const glowOn = Boolean(state.settings?.glowEffects) && !theme.isLight;
   const scanlinesOn = state.settings?.holoScanlines !== false;
 
   ctx.save();
 
-  // 1. Dark holographic veil & central glow
+  // 1. Holographic backdrop veil & central glow
   if (!isDomComposited) {
-    ctx.fillStyle = `rgba(3, 9, 18, ${0.88 * alphaScale})`;
+    ctx.fillStyle = theme.isLight
+      ? `rgba(241, 245, 249, ${0.94 * alphaScale})`
+      : `rgba(3, 9, 18, ${0.88 * alphaScale})`;
     ctx.fillRect(0, 0, width, height);
   }
 
@@ -136,7 +141,7 @@ export function renderHologramOverlay(ctx, state, timeMs) {
 
   ctx.setLineDash([8, 6]);
   ctx.lineDashOffset = -timeMs * 0.04;
-  ctx.strokeStyle = hexToRgba('#67e8f9', 0.48 * alphaScale);
+  ctx.strokeStyle = hexToRgba(theme.isLight ? '#0369a1' : '#67e8f9', 0.48 * alphaScale);
   ctx.beginPath();
   ctx.ellipse(modelCx, ringY, ringRadiusX * 0.74, ringRadiusY * 0.74, 0, 0, Math.PI * 2);
   ctx.stroke();
@@ -164,7 +169,7 @@ export function renderHologramOverlay(ctx, state, timeMs) {
     const streakR = modelScale * 1.28;
     const arcSpan = 0.26 + spinBoost * 0.55;
     ctx.save();
-    ctx.strokeStyle = hexToRgba('#67e8f9', (0.28 + spinBoost * 0.58) * alphaScale);
+    ctx.strokeStyle = hexToRgba(theme.isLight ? '#0284c7' : '#67e8f9', (0.34 + spinBoost * 0.58) * alphaScale);
     ctx.lineWidth = 1.6 + spinBoost * 1.4;
     ctx.lineCap = 'round';
     for (let i = 0; i < 3; i++) {
@@ -305,19 +310,23 @@ export function renderHologramOverlay(ctx, state, timeMs) {
         ctx.stroke();
 
         drawRoundRect(ctx, cardX, item.cardY, cardW, cardH, 6);
-        ctx.fillStyle = `rgba(8, 19, 34, ${0.84 * labelAlpha})`;
+        ctx.fillStyle = theme.isLight
+          ? `rgba(255, 255, 255, ${0.95 * labelAlpha})`
+          : `rgba(8, 19, 34, ${0.84 * labelAlpha})`;
         ctx.fill();
-        ctx.strokeStyle = hexToRgba(accent, 0.55 * labelAlpha);
-        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = hexToRgba(accent, (theme.isLight ? 0.88 : 0.55) * labelAlpha);
+        ctx.lineWidth = theme.isLight ? 1.6 : 1.1;
         ctx.stroke();
 
-        ctx.fillStyle = hexToRgba(accent, 0.96 * labelAlpha);
-        ctx.font = '600 12px "SF Pro Display", "Avenir Next", sans-serif';
+        ctx.fillStyle = hexToRgba(theme.isLight ? theme.accent : accent, 0.98 * labelAlpha);
+        ctx.font = '700 12px "SF Pro Display", "Avenir Next", sans-serif';
         ctx.textAlign = 'left';
         ctx.fillText(item.callout.title, cardX + 11, item.cardY + 19, cardW - 20);
 
-        ctx.fillStyle = `rgba(218, 229, 240, ${0.86 * labelAlpha})`;
-        const detailFont = '400 10.5px "SF Pro Display", "Avenir Next", sans-serif';
+        ctx.fillStyle = theme.isLight
+          ? `rgba(15, 23, 42, ${0.9 * labelAlpha})`
+          : `rgba(218, 229, 240, ${0.86 * labelAlpha})`;
+        const detailFont = '500 10.5px "SF Pro Display", "Avenir Next", sans-serif';
         ctx.font = detailFont;
         const lines = wrapTextCached(ctx, item.callout.detail, cardW - 22, detailFont);
         ctx.fillText(lines[0] || '', cardX + 11, item.cardY + 35, cardW - 22);
@@ -333,17 +342,25 @@ export function renderHologramOverlay(ctx, state, timeMs) {
 
   // 5. Top-left component header & live telemetry badge
   const cat = CATEGORIES[def.category];
-  ctx.fillStyle = hexToRgba(cat?.color || accent, 0.95 * alphaScale);
-  ctx.font = '600 11px ui-monospace, Menlo, monospace';
+  const catColor =
+    def.category === 'electronics'
+      ? theme.amber
+      : def.category === 'components'
+      ? theme.emerald
+      : theme.blue || cat?.color || accent;
+  ctx.fillStyle = hexToRgba(theme.isLight ? catColor : cat?.color || accent, 0.98 * alphaScale);
+  ctx.font = '700 11px ui-monospace, Menlo, monospace';
   ctx.textAlign = 'left';
   ctx.fillText(`${(cat?.label || 'COMPONENT').toUpperCase()}  //  HOLOGRAPHIC SCHEMATIC`, 42, 48);
 
-  ctx.fillStyle = `rgba(241, 245, 249, ${0.98 * alphaScale})`;
+  ctx.fillStyle = theme.isLight
+    ? `rgba(15, 23, 42, ${0.98 * alphaScale})`
+    : `rgba(241, 245, 249, ${0.98 * alphaScale})`;
   ctx.font = '700 28px "SF Pro Display", "Avenir Next", sans-serif';
   ctx.fillText(def.name, 42, 80);
 
-  ctx.fillStyle = hexToRgba(accent, 0.9 * alphaScale);
-  ctx.font = '500 13px ui-monospace, Menlo, monospace';
+  ctx.fillStyle = hexToRgba(accent, 0.95 * alphaScale);
+  ctx.font = '600 13px ui-monospace, Menlo, monospace';
   ctx.fillText(data.subtitle, 42, 101);
 
   const yawDeg = ((Math.round((h.rotY * 180) / Math.PI) % 360) + 360) % 360;
@@ -352,22 +369,31 @@ export function renderHologramOverlay(ctx, state, timeMs) {
   const spinTag =
     spinSpeed > 2.0 ? `  /  SPIN ${Math.round((h.manualSpinVel * 180) / Math.PI)}°/s` : '';
   const telemetryLine = `ZOOM ${Math.round(h.zoom * 100)}%  /  YAW ${yawDeg}°  /  PITCH ${pitchDeg >= 0 ? '+' : ''}${pitchDeg}°  /  ROLL ${rollDeg >= 0 ? '+' : ''}${rollDeg}°${spinTag}`;
-  ctx.fillStyle = `rgba(148, 163, 184, ${0.86 * alphaScale})`;
-  ctx.font = '500 11px ui-monospace, Menlo, monospace';
+  ctx.fillStyle = theme.isLight
+    ? `rgba(51, 65, 85, ${0.92 * alphaScale})`
+    : `rgba(148, 163, 184, ${0.86 * alphaScale})`;
+  ctx.font = '600 11px ui-monospace, Menlo, monospace';
   ctx.fillText(telemetryLine, 42, 120);
 
   const badgeText = telemetry.label;
-  ctx.font = '600 11px ui-monospace, Menlo, monospace';
+  ctx.font = '700 11px ui-monospace, Menlo, monospace';
   const badgeW = Math.max(96, ctx.measureText(badgeText).width + 24);
   const titleEnd = 42 + ctx.measureText(def.name).width * 2.25;
   const badgeX = Math.min(width - 520, Math.max(270, titleEnd));
+  const telCol = theme.isLight
+    ? telemetry.label === 'LIVE / ACTIVE'
+      ? theme.emerald
+      : telemetry.label === 'FAULT'
+      ? theme.red
+      : theme.accent
+    : telemetry.color;
   drawRoundRect(ctx, badgeX, 58, badgeW, 24, 5);
-  ctx.fillStyle = hexToRgba(telemetry.color, 0.16 * alphaScale);
+  ctx.fillStyle = theme.isLight ? `rgba(255, 255, 255, ${0.95 * alphaScale})` : hexToRgba(telCol, 0.16 * alphaScale);
   ctx.fill();
-  ctx.strokeStyle = hexToRgba(telemetry.color, 0.72 * alphaScale);
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = hexToRgba(telCol, 0.85 * alphaScale);
+  ctx.lineWidth = theme.isLight ? 1.6 : 1.2;
   ctx.stroke();
-  ctx.fillStyle = hexToRgba(telemetry.color, 0.96 * alphaScale);
+  ctx.fillStyle = hexToRgba(telCol, 0.98 * alphaScale);
   ctx.textAlign = 'center';
   ctx.fillText(badgeText, badgeX + badgeW * 0.5, 74);
 
@@ -396,13 +422,22 @@ export function renderHologramOverlay(ctx, state, timeMs) {
 
   const drawHudBtn = (rect, label, hovered) => {
     drawRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, 6);
-    ctx.fillStyle = hovered ? hexToRgba(accent, 0.24 * alphaScale) : `rgba(15, 23, 42, ${0.85 * alphaScale})`;
-    ctx.fill();
-    ctx.strokeStyle = hovered ? hexToRgba('#67e8f9', 0.95 * alphaScale) : hexToRgba(accent, 0.55 * alphaScale);
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    ctx.fillStyle = hovered ? '#e0f2fe' : `rgba(226, 232, 240, ${0.95 * alphaScale})`;
-    ctx.font = '600 12px ui-monospace, Menlo, monospace';
+    if (theme.isLight) {
+      ctx.fillStyle = hovered ? `rgba(224, 242, 254, ${0.98 * alphaScale})` : `rgba(255, 255, 255, ${0.95 * alphaScale})`;
+      ctx.fill();
+      ctx.strokeStyle = hovered ? `rgba(2, 132, 199, ${alphaScale})` : `rgba(100, 116, 139, ${0.8 * alphaScale})`;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = hovered ? `rgba(3, 105, 161, ${alphaScale})` : `rgba(15, 23, 42, ${alphaScale})`;
+    } else {
+      ctx.fillStyle = hovered ? hexToRgba(accent, 0.24 * alphaScale) : `rgba(15, 23, 42, ${0.85 * alphaScale})`;
+      ctx.fill();
+      ctx.strokeStyle = hovered ? hexToRgba('#67e8f9', 0.95 * alphaScale) : hexToRgba(accent, 0.55 * alphaScale);
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = hovered ? '#e0f2fe' : `rgba(226, 232, 240, ${0.95 * alphaScale})`;
+    }
+    ctx.font = '700 12px ui-monospace, Menlo, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(label, rect.x + rect.w * 0.5, rect.y + 21);
   };
@@ -413,18 +448,28 @@ export function renderHologramOverlay(ctx, state, timeMs) {
   drawHudBtn(h.modeBtnRect, h.viewMode === 'wireframe' ? '3D Solid' : 'X-Ray', h.modeHovered);
 
   drawRoundRect(ctx, closeX, closeY, closeW, closeH, 6);
-  ctx.fillStyle = h.closeHovered
-    ? `rgba(239, 68, 68, ${0.26 * alphaScale})`
-    : `rgba(15, 23, 42, ${0.85 * alphaScale})`;
-  ctx.fill();
-  ctx.strokeStyle = h.closeHovered
-    ? `rgba(248, 113, 113, ${0.95 * alphaScale})`
-    : hexToRgba(accent, 0.65 * alphaScale);
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-
-  ctx.fillStyle = h.closeHovered ? '#fecaca' : `rgba(236, 238, 241, ${0.95 * alphaScale})`;
-  ctx.font = '600 12px ui-monospace, Menlo, monospace';
+  if (theme.isLight) {
+    ctx.fillStyle = h.closeHovered
+      ? `rgba(254, 226, 226, ${0.98 * alphaScale})`
+      : `rgba(255, 255, 255, ${0.95 * alphaScale})`;
+    ctx.fill();
+    ctx.strokeStyle = h.closeHovered ? `rgba(220, 38, 38, ${alphaScale})` : `rgba(185, 28, 28, ${0.75 * alphaScale})`;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = `rgba(185, 28, 28, ${alphaScale})`;
+  } else {
+    ctx.fillStyle = h.closeHovered
+      ? `rgba(239, 68, 68, ${0.26 * alphaScale})`
+      : `rgba(15, 23, 42, ${0.85 * alphaScale})`;
+    ctx.fill();
+    ctx.strokeStyle = h.closeHovered
+      ? `rgba(248, 113, 113, ${0.95 * alphaScale})`
+      : hexToRgba(accent, 0.65 * alphaScale);
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = h.closeHovered ? '#fecaca' : `rgba(236, 238, 241, ${0.95 * alphaScale})`;
+  }
+  ctx.font = '700 12px ui-monospace, Menlo, monospace';
   ctx.textAlign = 'center';
   ctx.fillText('Close Hologram [X]', closeX + closeW * 0.5, closeY + 21);
 
@@ -435,45 +480,51 @@ export function renderHologramOverlay(ctx, state, timeMs) {
   const panelY = height - panelH - 34;
 
   drawRoundRect(ctx, panelX, panelY, panelW, panelH, 8);
-  ctx.fillStyle = `rgba(7, 17, 30, ${0.88 * alphaScale})`;
+  ctx.fillStyle = theme.isLight
+    ? `rgba(255, 255, 255, ${0.96 * alphaScale})`
+    : `rgba(7, 17, 30, ${0.88 * alphaScale})`;
   ctx.fill();
-  ctx.strokeStyle = hexToRgba(accent, 0.45 * alphaScale);
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = hexToRgba(accent, (theme.isLight ? 0.8 : 0.45) * alphaScale);
+  ctx.lineWidth = theme.isLight ? 1.8 : 1.2;
   ctx.stroke();
 
   let chipX = panelX + 16;
   const chipY = panelY + 12;
-  ctx.font = '500 11px ui-monospace, Menlo, monospace';
+  ctx.font = '600 11px ui-monospace, Menlo, monospace';
   for (const spec of data.specs) {
     const cw = ctx.measureText(spec).width + 18;
     if (chipX + cw > panelX + panelW - 16) break;
     drawRoundRect(ctx, chipX, chipY, cw, 22, 4);
-    ctx.fillStyle = hexToRgba(accent, 0.12 * alphaScale);
+    ctx.fillStyle = theme.isLight ? `rgba(224, 242, 254, ${0.85 * alphaScale})` : hexToRgba(accent, 0.12 * alphaScale);
     ctx.fill();
-    ctx.strokeStyle = hexToRgba(accent, 0.35 * alphaScale);
+    ctx.strokeStyle = hexToRgba(accent, (theme.isLight ? 0.65 : 0.35) * alphaScale);
     ctx.lineWidth = 1;
     ctx.stroke();
-    ctx.fillStyle = hexToRgba('#e0f2fe', 0.94 * alphaScale);
+    ctx.fillStyle = hexToRgba(theme.holoChipText, 0.98 * alphaScale);
     ctx.textAlign = 'left';
     ctx.fillText(spec, chipX + 9, chipY + 15);
     chipX += cw + 8;
   }
 
-  ctx.fillStyle = hexToRgba(accent, 0.9 * alphaScale);
-  ctx.font = '600 10.5px ui-monospace, Menlo, monospace';
+  ctx.fillStyle = hexToRgba(accent, 0.96 * alphaScale);
+  ctx.font = '700 10.5px ui-monospace, Menlo, monospace';
   ctx.textAlign = 'left';
   ctx.fillText('HOW IT WORKS', panelX + 16, panelY + 54);
 
-  ctx.fillStyle = `rgba(226, 232, 240, ${0.92 * alphaScale})`;
-  const descFont = '400 13px "SF Pro Display", "Avenir Next", sans-serif';
+  ctx.fillStyle = theme.isLight
+    ? `rgba(15, 23, 42, ${0.95 * alphaScale})`
+    : `rgba(226, 232, 240, ${0.92 * alphaScale})`;
+  const descFont = '500 13px "SF Pro Display", "Avenir Next", sans-serif';
   ctx.font = descFont;
   const descLines = wrapTextCached(ctx, data.howItWorks, panelW - 34, descFont);
   for (let i = 0; i < Math.min(2, descLines.length); i++) {
     ctx.fillText(descLines[i], panelX + 16, panelY + 73 + i * 18);
   }
 
-  ctx.fillStyle = `rgba(148, 163, 184, ${0.85 * alphaScale})`;
-  ctx.font = '500 10.5px ui-monospace, Menlo, monospace';
+  ctx.fillStyle = theme.isLight
+    ? `rgba(51, 65, 85, ${0.9 * alphaScale})`
+    : `rgba(148, 163, 184, ${0.85 * alphaScale})`;
+  ctx.font = '600 10.5px ui-monospace, Menlo, monospace';
   ctx.textAlign = 'right';
   ctx.fillText(
     '1-Hand flick/drag: spin  /  ☝️☝️ 2 Index fingers: zoom, roll & close  /  R: reset',
@@ -484,32 +535,34 @@ export function renderHologramOverlay(ctx, state, timeMs) {
   // Two-Index-Finger Iron Man touchscreen caliper overlay inside hologram
   const th = state.twoHand;
   if (th.active && th.bothPinching && !h.closing) {
+    const caliperPrimary = theme.isLight ? '#0369a1' : '#22d3ee';
+    const caliperRing = theme.isLight ? '#0284c7' : '#67e8f9';
     for (const hand of [th.handA, th.handB]) {
       ctx.beginPath();
       ctx.arc(hand.x, hand.y, 16, 0, Math.PI * 2);
-      ctx.strokeStyle = hexToRgba('#22d3ee', 0.45 * alphaScale);
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = hexToRgba(caliperPrimary, 0.55 * alphaScale);
+      ctx.lineWidth = 1.6;
       ctx.stroke();
 
       ctx.beginPath();
       ctx.arc(hand.x, hand.y, 9, 0, Math.PI * 2);
-      ctx.strokeStyle = hexToRgba('#67e8f9', 0.95 * alphaScale);
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = hexToRgba(caliperRing, 0.95 * alphaScale);
+      ctx.lineWidth = 2.2;
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(hand.x, hand.y, 2.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffffff';
+      ctx.arc(hand.x, hand.y, 3, 0, Math.PI * 2);
+      ctx.fillStyle = theme.isLight ? '#0f172a' : '#ffffff';
       ctx.fill();
     }
 
     const collapsing =
       h.targetZoom <= 0.62 || (h.targetZoom <= 0.85 && th.pinchInProgress >= 0.55);
-    const caliperColor = collapsing ? '#f59e0b' : '#22d3ee';
+    const caliperColor = collapsing ? theme.amberBright : caliperPrimary;
     ctx.setLineDash([6, 6]);
     ctx.lineDashOffset = -timeMs * 0.05;
-    ctx.strokeStyle = hexToRgba(caliperColor, 0.85 * alphaScale);
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = hexToRgba(caliperColor, 0.88 * alphaScale);
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(th.handA.x, th.handA.y);
     ctx.lineTo(th.handB.x, th.handB.y);
@@ -519,8 +572,8 @@ export function renderHologramOverlay(ctx, state, timeMs) {
     const caliperR = 20 + Math.min(18, th.distance * 0.04);
     ctx.beginPath();
     ctx.arc(th.centerX, th.centerY, caliperR, 0, Math.PI * 2);
-    ctx.strokeStyle = hexToRgba(caliperColor, collapsing ? 0.35 * alphaScale : 0.65 * alphaScale);
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = hexToRgba(caliperColor, collapsing ? 0.4 * alphaScale : 0.75 * alphaScale);
+    ctx.lineWidth = 2;
     ctx.stroke();
 
     if (collapsing && th.pinchInProgress > 0.04) {
@@ -532,8 +585,8 @@ export function renderHologramOverlay(ctx, state, timeMs) {
         -Math.PI / 2,
         -Math.PI / 2 + Math.PI * 2 * th.pinchInProgress
       );
-      ctx.strokeStyle = hexToRgba('#f59e0b', 0.96 * alphaScale);
-      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = hexToRgba(theme.amberBright, 0.96 * alphaScale);
+      ctx.lineWidth = 3.4;
       ctx.stroke();
     }
 
@@ -542,9 +595,14 @@ export function renderHologramOverlay(ctx, state, timeMs) {
         ? `CLOSING ${Math.round(th.pinchInProgress * 100)}%`
         : 'BRING ☝️☝️ TOGETHER TO CLOSE'
       : `SCALE x${h.zoom.toFixed(2)}  /  ROLL ${rollDeg >= 0 ? '+' : ''}${rollDeg}°`;
-    ctx.fillStyle = caliperColor;
-    ctx.font = '600 10.5px ui-monospace, Menlo, monospace';
+    ctx.font = '700 10.5px ui-monospace, Menlo, monospace';
     ctx.textAlign = 'center';
+    if (theme.textHalo) {
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = theme.textHalo;
+      ctx.strokeText(statusTxt, th.centerX, th.centerY - caliperR - 10);
+    }
+    ctx.fillStyle = caliperColor;
     ctx.fillText(statusTxt, th.centerX, th.centerY - caliperR - 10);
   }
 

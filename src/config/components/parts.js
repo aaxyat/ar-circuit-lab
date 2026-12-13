@@ -159,7 +159,7 @@ export const PARTS_DEFS = {
     ],
     draw(ctx, node) {
       // Leads
-      ctx.strokeStyle = '#cbd5e1';
+      ctx.strokeStyle = '#64748b';
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.moveTo(-58, 0);
@@ -237,7 +237,7 @@ export const PARTS_DEFS = {
       }
 
       // Leads
-      ctx.strokeStyle = '#cbd5e1';
+      ctx.strokeStyle = '#64748b';
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.moveTo(-24, 18);

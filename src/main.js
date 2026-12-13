@@ -72,6 +72,7 @@ const tracker = new HandTracker(videoEl, canvas, state, {
 
 function applySettings(changedKeys = []) {
   const s = state.settings;
+  document.body.classList.toggle('theme-dark', s.theme === 'dark');
   document.body.classList.toggle('fx-glass-hud', Boolean(s.glassHud));
   document.documentElement.style.setProperty('--ar-brightness', String(s.arBrightness));
 
@@ -99,6 +100,8 @@ const settingsPanel = new SettingsController(
     profileLowBtn: document.getElementById('btn-profile-low'),
     profileHighBtn: document.getElementById('btn-profile-high'),
     profileDesc: document.getElementById('settings-profile-desc'),
+    theme: document.getElementById('set-theme'),
+    themeToggleBtn: document.getElementById('btn-theme-toggle'),
     canvasDpr: document.getElementById('set-canvas-dpr'),
     holoDpr: document.getElementById('set-holo-dpr'),
     particles: document.getElementById('set-particles'),

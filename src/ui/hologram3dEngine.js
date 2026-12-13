@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isLightTheme } from '../config/theme.js';
 import { buildComponent3D } from './hologram3dModels.js';
 
 let ctxState = null;
@@ -184,8 +185,9 @@ export function renderComponent3D(type, width, height, state, timeMs, accentHex,
   }
 
   const glowOn = Boolean(state.settings?.glowEffects);
-  eng.fillLight.visible = glowOn;
-  eng.renderer.toneMappingExposure = glowOn ? 1.22 : 1.15;
+  const light = isLightTheme(state);
+  eng.fillLight.visible = glowOn || light;
+  eng.renderer.toneMappingExposure = light ? 1.3 : glowOn ? 1.22 : 1.15;
 
   const model = getOrCreateModel(eng, type);
   if (eng.activeType !== type) {

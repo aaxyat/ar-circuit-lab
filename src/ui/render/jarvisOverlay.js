@@ -1,3 +1,4 @@
+import { getTheme } from '../../config/theme.js';
 import { mapVideoBoxToScreen } from '../../core/tracking/subjectFusion.js';
 import { HUD_HEIGHT } from '../../state.js';
 import {
@@ -19,6 +20,7 @@ let segCanvas = null;
 let segCtx = null;
 let segImgData = null;
 let lastRenderedMask = null;
+let lastRenderedDimAlpha = -1;
 
 function ensureSegSurface(w, h) {
   if (typeof document === 'undefined') return null;
@@ -60,15 +62,19 @@ export function drawArSubjectFocus(ctx, state) {
   const surf = ensureSegSurface(mask.w, mask.h);
   if (!surf) return;
 
-  if (lastRenderedMask !== mask.data) {
+  const theme = getTheme(state);
+  const maxDimAlpha = theme.arFocusDimAlpha ?? 108;
+
+  if (lastRenderedMask !== mask.data || lastRenderedDimAlpha !== maxDimAlpha) {
     lastRenderedMask = mask.data;
+    lastRenderedDimAlpha = maxDimAlpha;
     const dst = surf.imgData.data;
     const src = mask.data;
     const n = src.length;
     for (let i = 0; i < n; i++) {
       const p = i * 4;
       const fg = src[i] / 255;
-      const dimAlpha = Math.round((1 - fg) * 108);
+      const dimAlpha = Math.round((1 - fg) * maxDimAlpha);
       if (dimAlpha > 0) {
         dst[p] = 5;
         dst[p + 1] = 11;
@@ -144,10 +150,11 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
   const subj = state.subject;
   if (!subj) return;
 
+  const theme = getTheme(state);
   const { width, height } = state;
   const vw = subj.videoW || 1280;
   const vh = subj.videoH || 720;
-  const glowOn = Boolean(state.settings?.glowEffects);
+  const glowOn = Boolean(state.settings?.glowEffects) && !theme.isLight;
   const particleDensity = state.settings?.particleDensity || 'high';
   const hasAlert = state.alerts && state.alerts.length > 0;
   const bannerY = hasAlert ? HUD_HEIGHT + 62 : HUD_HEIGHT + 12;
@@ -160,7 +167,7 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
 
   // 1. Iron Man / Stark parallax visor corner HUD framing
   if (!state.hologram.active) {
-    drawVisorCornerHud(ctx, subj, width, height, timeMs, glowOn);
+    drawVisorCornerHud(ctx, subj, width, height, timeMs, glowOn, theme);
   }
 
   // 2. Standby Pre-Lock Target vs Bystander Tactical Lockout
@@ -183,22 +190,22 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
         }
       }
       if (primaryBox) {
-        drawStandbyTargetLock(ctx, primaryBox, timeMs, glowOn);
+        drawStandbyTargetLock(ctx, primaryBox, timeMs, glowOn, theme);
       }
       if (state.settings?.bystanderHud !== false) {
         for (let i = 0; i < candidateList.length; i++) {
           if (i === primaryIdx) continue;
           const bBox = mapVideoBoxToScreen(candidateList[i].bbox, vw, vh, width, height);
-          if (bBox) drawBystanderTacticalLockout(ctx, bBox, timeMs);
+          if (bBox) drawBystanderTacticalLockout(ctx, bBox, timeMs, theme);
         }
       }
     } else if (state.settings?.bystanderHud !== false) {
       for (const bystander of subj.bystanders || []) {
         const box = mapVideoBoxToScreen(bystander.bbox, vw, vh, width, height);
-        if (box) drawBystanderTacticalLockout(ctx, box, timeMs);
+        if (box) drawBystanderTacticalLockout(ctx, box, timeMs, theme);
       }
       for (const rej of subj.rejectedHands || []) {
-        drawRejectedHandRipple(ctx, rej, timeMs);
+        drawRejectedHandRipple(ctx, rej, timeMs, theme);
       }
     }
   }
@@ -211,7 +218,7 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
 
   if (!state.hologram.active) {
     if (subj.enrolling && opFaceBox && subj.operatorFace) {
-      drawAnimatedWireframeMesh(ctx, subj.operatorFace, subj, width, height, '#22d3ee', 0.95, glowOn, timeMs, 'scan');
+      drawAnimatedWireframeMesh(ctx, subj.operatorFace, subj, width, height, theme.jarvisPrimary, 0.95, glowOn, timeMs, 'scan');
       const pad = 26;
       drawFaceIdHudReticle(
         ctx,
@@ -222,31 +229,32 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
         opFaceBox.h + pad * 2,
         subj,
         timeMs,
-        glowOn
+        glowOn,
+        theme
       );
     } else if (showLockBurst) {
       const fade = 1 - Math.max(0, (lockAge / 2200 - 0.45) / 0.55);
       if (subj.operatorFace) {
-        drawAnimatedWireframeMesh(ctx, subj.operatorFace, subj, width, height, '#38d9a9', fade * 0.9, glowOn, timeMs, 'lock');
+        drawAnimatedWireframeMesh(ctx, subj.operatorFace, subj, width, height, theme.jarvisSuccess, fade * 0.9, glowOn, timeMs, 'lock');
       }
-      drawLockFinaleFx(ctx, opFaceBox, subj, width, height, lockAge, timeMs, glowOn);
+      drawLockFinaleFx(ctx, opFaceBox, subj, width, height, lockAge, timeMs, glowOn, theme);
     } else if (showWelcomeBurst) {
-      drawWelcomeReacquireFx(ctx, opFaceBox, subj, width, height, welcomeAge, timeMs, glowOn);
+      drawWelcomeReacquireFx(ctx, opFaceBox, subj, width, height, welcomeAge, timeMs, glowOn, theme);
     } else if (subj.enrolled && subj.operatorPresent && subj.facingAway && state.settings?.turnAwayPause !== false) {
-      drawTurnAwayAmberShield(ctx, opFaceBox, timeMs, glowOn);
+      drawTurnAwayAmberShield(ctx, opFaceBox, timeMs, glowOn, theme);
     } else if (subj.enrolled && subj.operatorPresent && opFaceBox) {
-      drawAmbientWristTethers(ctx, opFaceBox, subj, width, height, timeMs);
+      drawAmbientWristTethers(ctx, opFaceBox, subj, width, height, timeMs, theme);
     }
   }
 
   // 4. Trigger & Render Kinetic Sparks + Floating Lockout / Calibration Tags
-  syncFxEvents(subj, opFaceBox, width, height, timeMs, particleDensity);
+  syncFxEvents(subj, opFaceBox, width, height, timeMs, particleDensity, theme);
   updateAndDrawJarvisParticles(ctx, timeMs, glowOn);
 
   // 5. Animated Top-Center Stark Status Banner
   const idLabel = `OP-0${subj.operatorId}`;
   let pillText = '';
-  let pillColor = '#22d3ee';
+  let pillColor = theme.jarvisPrimary;
   let pillProgress = null;
 
   if (subj.enrolling) {
@@ -255,7 +263,7 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
       subj.enrollPhase === 'turn_right'
         ? `FACE ID ${idLabel} · ${pct}%  //  TURN HEAD RIGHT →`
         : `FACE ID ${idLabel} · ${pct}%  //  NOW TURN HEAD SLOWLY LEFT ←`;
-    pillColor = '#22d3ee';
+    pillColor = theme.jarvisPrimary;
     pillProgress = subj.enrollProgress;
   } else if (!subj.enrolled) {
     const engineTag = subj.arcfaceReady
@@ -264,30 +272,30 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
       ? 'Loading ArcFace…'
       : 'Standby';
     pillText = `J.A.R.V.I.S. STANDBY  //  Show 👍 briefly to start Face ID (${idLabel}) · ${engineTag}`;
-    pillColor = '#38bdf8';
+    pillColor = theme.jarvisSecondary;
   } else if (showLockBurst) {
     const angleCount = subj.enrollAngleCount || 3;
     pillText = `${idLabel} VERIFIED  //  ${angleCount}-ANGLE ARCFACE + WRISTS BOUND`;
-    pillColor = '#38d9a9';
+    pillColor = theme.jarvisSuccess;
   } else if (showWelcomeBurst) {
     pillText = `${idLabel} RECOGNIZED  //  WELCOME BACK (${subj.matchScore}%)`;
-    pillColor = '#38d9a9';
+    pillColor = theme.jarvisSuccess;
   } else if (!subj.operatorPresent) {
     pillText = `◌ WAITING FOR ${idLabel}  //  Step back into view (or press L to switch)`;
-    pillColor = '#38bdf8';
+    pillColor = theme.jarvisSecondary;
   } else if (subj.facingAway && state.settings?.turnAwayPause !== false) {
     pillText = `⏸ PAUSED · FACING AUDIENCE  //  Look back at screen to resume`;
-    pillColor = '#f59e0b';
+    pillColor = theme.jarvisWarn;
   } else {
     const wristsLabel =
       subj.operatorPose && (subj.operatorPose.leftWrist || subj.operatorPose.rightWrist)
         ? ' · WRISTS L+R'
         : '';
     pillText = `● ${idLabel} VERIFIED · ${subj.matchScore}%${wristsLabel}`;
-    pillColor = '#38d9a9';
+    pillColor = theme.jarvisSuccess;
   }
 
-  ctx.font = '600 11px "IBM Plex Mono", ui-monospace, Menlo, monospace';
+  ctx.font = '700 11px "IBM Plex Mono", ui-monospace, Menlo, monospace';
   const textW = ctx.measureText(pillText).width;
   const pillW = Math.min(width - 310, Math.max(220, textW + 46));
   const pillH = pillProgress !== null ? 36 : 26;
@@ -299,9 +307,9 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
   }
   ctx.beginPath();
   ctx.roundRect(pillX, bannerY, pillW, pillH, 7);
-  ctx.fillStyle = 'rgba(10, 17, 27, 0.90)';
+  ctx.fillStyle = theme.jarvisBannerBg;
   ctx.fill();
-  ctx.lineWidth = subj.enrolling || showLockBurst || showWelcomeBurst ? 1.6 : 1.1;
+  ctx.lineWidth = theme.isLight ? 2.0 : subj.enrolling || showLockBurst || showWelcomeBurst ? 1.6 : 1.1;
   ctx.strokeStyle = pillColor;
   ctx.stroke();
   ctx.shadowBlur = 0;
@@ -309,7 +317,7 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
   // Animated scanner glint sweeping along the pill border when enrolling or verifying
   if (subj.enrolling || showLockBurst || showWelcomeBurst) {
     const glintX = pillX + ((timeMs * 0.14) % Math.max(40, pillW - 36));
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = theme.isLight ? theme.ink : '#ffffff';
     ctx.lineWidth = 1.6;
     ctx.globalAlpha = 0.72;
     ctx.beginPath();
@@ -342,7 +350,12 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
     const activeSegs = Math.round(pillProgress * segments);
     for (let s = 0; s < segments; s++) {
       const sx = pillX + barPad + s * (segW + segGap);
-      ctx.fillStyle = s < activeSegs ? pillColor : 'rgba(255, 255, 255, 0.08)';
+      ctx.fillStyle =
+        s < activeSegs
+          ? pillColor
+          : theme.isLight
+          ? 'rgba(15, 23, 42, 0.12)'
+          : 'rgba(255, 255, 255, 0.08)';
       ctx.fillRect(sx, bannerY + pillH - 8, segW, 3.2);
     }
   }

@@ -55,6 +55,7 @@ export function createHudBindings({
     arActive: null,
     hologram3dVisible: null,
     cameraSleeping: null,
+    themeDark: null,
   };
 
   function markUserActivity(nowMs = performance.now()) {
@@ -98,6 +99,11 @@ export function createHudBindings({
       if (!holo3dVisible) {
         clearComponent3D();
       }
+    }
+    const themeDark = state.settings?.theme === 'dark';
+    if (hudCache.themeDark !== themeDark) {
+      hudCache.themeDark = themeDark;
+      document.body.classList.toggle('theme-dark', themeDark);
     }
   }
 

@@ -1,4 +1,5 @@
 import { CATEGORIES, COMPONENT_LIST } from '../config/components.js';
+import { getTheme } from '../config/theme.js';
 import { HUD_HEIGHT, TRAY_WIDTH } from '../state.js';
 
 const TRAY_HEADER_HEIGHT = 46;
@@ -222,7 +223,15 @@ function getCachedThumbnail(def) {
   return off;
 }
 
+function getCatColor(catKey, theme) {
+  if (catKey === 'electronics') return theme.amber;
+  if (catKey === 'components') return theme.emerald;
+  if (catKey === 'networking') return theme.blue;
+  return CATEGORIES[catKey]?.color || theme.inkMuted;
+}
+
 export function drawTray(ctx, state, time) {
+  const theme = getTheme(state);
   const tray = getTrayRect(state);
   const maxScroll = getMaxTrayScroll(state);
   const listTop = tray.y + TRAY_HEADER_HEIGHT;
@@ -230,34 +239,34 @@ export function drawTray(ctx, state, time) {
   const scrollingActive = state.tray.scrollZoneDir !== 0 || state.interaction.mode === 'tray-scroll';
 
   ctx.save();
-  ctx.fillStyle = 'rgba(22, 25, 29, 0.94)';
+  ctx.fillStyle = theme.isLight ? '#ffffff' : 'rgba(22, 25, 29, 0.94)';
   ctx.fillRect(tray.x, tray.y, tray.w, tray.h);
 
-  ctx.strokeStyle = scrollingActive ? '#f59e0b' : '#2a3038';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = scrollingActive ? theme.amberBright : theme.isLight ? theme.hairlineStrong : theme.hairline;
+  ctx.lineWidth = theme.isLight ? 1.5 : 1;
   ctx.beginPath();
   ctx.moveTo(tray.x + 0.5, tray.y);
   ctx.lineTo(tray.x + 0.5, tray.y + tray.h);
   ctx.stroke();
 
-  ctx.fillStyle = '#1b1f24';
+  ctx.fillStyle = theme.surfaceAlt;
   ctx.fillRect(tray.x + 1, tray.y, tray.w - 1, TRAY_HEADER_HEIGHT);
-  ctx.strokeStyle = '#2a3038';
+  ctx.strokeStyle = theme.hairline;
   ctx.beginPath();
   ctx.moveTo(tray.x, tray.y + TRAY_HEADER_HEIGHT + 0.5);
   ctx.lineTo(tray.x + tray.w, tray.y + TRAY_HEADER_HEIGHT + 0.5);
   ctx.stroke();
 
-  ctx.fillStyle = '#eceef1';
-  ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillStyle = theme.ink;
+  ctx.font = '700 13px -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText('Components', tray.x + 16, tray.y + 21);
 
-  ctx.fillStyle = scrollingActive ? '#f59e0b' : '#8b949e';
-  ctx.font = '400 10.5px ui-monospace, Menlo, monospace';
+  ctx.fillStyle = scrollingActive ? theme.amber : theme.inkMuted;
+  ctx.font = '500 10.5px ui-monospace, Menlo, monospace';
   ctx.fillText('Hover ▲/▼ to scroll · grab to drag', tray.x + 16, tray.y + 37);
 
-  ctx.fillStyle = '#6e7781';
+  ctx.fillStyle = theme.inkDim;
   ctx.textAlign = 'right';
   ctx.fillText(`${COMPONENT_LIST.length}`, tray.x + tray.w - 16, tray.y + 21);
 
@@ -270,58 +279,69 @@ export function drawTray(ctx, state, time) {
     if (rowY + item.h < listTop || rowY > tray.y + tray.h) continue;
 
     if (item.kind === 'header') {
-      ctx.fillStyle = '#181c21';
+      ctx.fillStyle = theme.surfaceSection;
       ctx.fillRect(tray.x + 1, rowY, tray.w - 1, item.h);
 
-      ctx.strokeStyle = '#2a3038';
+      ctx.strokeStyle = theme.hairline;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(tray.x + 1, rowY + item.h - 0.5);
       ctx.lineTo(tray.x + tray.w, rowY + item.h - 0.5);
       ctx.stroke();
 
+      const catCol = getCatColor(item.category, theme);
       // Category color pip
-      ctx.fillStyle = item.color;
+      ctx.fillStyle = catCol;
       ctx.beginPath();
-      ctx.arc(tray.x + 18, rowY + item.h / 2, 3.5, 0, Math.PI * 2);
+      ctx.arc(tray.x + 18, rowY + item.h / 2, 4, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#c9d1d9';
-      ctx.font = '600 11px ui-monospace, Menlo, monospace';
+      ctx.fillStyle = theme.ink;
+      ctx.font = '700 11px ui-monospace, Menlo, monospace';
       ctx.textAlign = 'left';
       ctx.fillText(item.label, tray.x + 28, rowY + 19);
 
-      ctx.fillStyle = '#6e7781';
+      ctx.fillStyle = theme.inkMuted;
       ctx.textAlign = 'right';
       ctx.fillText(`${item.count}`, tray.x + tray.w - 16, rowY + 19);
       continue;
     }
 
     const def = item.def;
-    const cat = CATEGORIES[def.category];
     const isHovered = state.tray.hoveredIndex === item.cardIndex;
+    const catCol = getCatColor(def.category, theme);
 
     if (isHovered) {
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.08)';
+      ctx.fillStyle = theme.trayHoverBg;
       ctx.fillRect(tray.x + 1, rowY, tray.w - 1, item.h);
     }
 
-    ctx.fillStyle = isHovered ? '#f59e0b' : 'rgba(139, 148, 158, 0.28)';
-    ctx.fillRect(tray.x + 1, rowY + 12, isHovered ? 3 : 2, item.h - 24);
+    ctx.fillStyle = isHovered ? theme.amberBright : theme.isLight ? 'rgba(100, 116, 139, 0.35)' : 'rgba(139, 148, 158, 0.28)';
+    ctx.fillRect(tray.x + 1, rowY + 12, isHovered ? 3.5 : 2, item.h - 24);
 
-    ctx.strokeStyle = '#232830';
+    ctx.strokeStyle = theme.isLight ? '#e2e8f0' : '#232830';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(tray.x + 14, rowY + item.h - 0.5);
     ctx.lineTo(tray.x + tray.w - 14, rowY + item.h - 0.5);
     ctx.stroke();
 
+    if (theme.trayThumbBg) {
+      ctx.beginPath();
+      ctx.roundRect(tray.x + 16, rowY + item.h / 2 - 30, 62, 60, 8);
+      ctx.fillStyle = isHovered ? '#ffffff' : theme.trayThumbBg;
+      ctx.fill();
+      ctx.strokeStyle = isHovered ? theme.amberBright : theme.hairline;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
     const thumb = getCachedThumbnail(def);
     if (thumb) {
-      ctx.drawImage(thumb, tray.x + 48 - 28, rowY + item.h / 2 - 28, 56, 56);
+      ctx.drawImage(thumb, tray.x + 47 - 28, rowY + item.h / 2 - 28, 56, 56);
     } else {
       ctx.save();
-      ctx.translate(tray.x + 48, rowY + item.h / 2);
+      ctx.translate(tray.x + 47, rowY + item.h / 2);
       const scale = Math.min(0.42, 54 / Math.max(def.w, def.h));
       ctx.scale(scale, scale);
       def.draw(ctx, getPreviewNode(def), time);
@@ -330,33 +350,33 @@ export function drawTray(ctx, state, time) {
 
     const textX = tray.x + 90;
     const maxTextW = tray.w - 108;
-    ctx.fillStyle = isHovered ? '#fef3c7' : '#eceef1';
-    ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillStyle = isHovered ? theme.trayHoverText : theme.ink;
+    ctx.font = '700 13px -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText(def.name, textX, rowY + 34, maxTextW);
 
-    ctx.fillStyle = '#8b949e';
-    ctx.font = '400 10.5px ui-monospace, Menlo, monospace';
+    ctx.fillStyle = theme.inkMuted;
+    ctx.font = '500 10.5px ui-monospace, Menlo, monospace';
     ctx.fillText(def.pins.map((p) => p.label).join(' · '), textX, rowY + 54, maxTextW);
 
-    ctx.fillStyle = cat.color;
-    ctx.font = '500 9.5px ui-monospace, Menlo, monospace';
+    ctx.fillStyle = catCol;
+    ctx.font = '700 9.5px ui-monospace, Menlo, monospace';
     ctx.fillText(def.shortName, textX, rowY + 70, maxTextW);
   }
 
   // Top ▲ hover scroll bar
   if (state.tray.scrollY > 1) {
     const activeUp = state.tray.scrollZoneDir === -1;
-    ctx.fillStyle = activeUp ? 'rgba(245, 158, 11, 0.24)' : 'rgba(23, 26, 30, 0.90)';
+    ctx.fillStyle = activeUp ? theme.trayScrollActiveBg : theme.trayScrollBg;
     ctx.fillRect(tray.x + 1, listTop, tray.w - 1, SCROLL_ZONE_HEIGHT);
-    ctx.strokeStyle = activeUp ? '#f59e0b' : '#2a3038';
+    ctx.strokeStyle = activeUp ? theme.amberBright : theme.hairlineStrong;
     ctx.beginPath();
     ctx.moveTo(tray.x + 1, listTop + SCROLL_ZONE_HEIGHT - 0.5);
     ctx.lineTo(tray.x + tray.w, listTop + SCROLL_ZONE_HEIGHT - 0.5);
     ctx.stroke();
 
-    ctx.fillStyle = activeUp ? '#fef3c7' : '#8b949e';
-    ctx.font = '600 12px ui-monospace, Menlo, monospace';
+    ctx.fillStyle = activeUp ? theme.amber : theme.ink;
+    ctx.font = '700 12px ui-monospace, Menlo, monospace';
     ctx.textAlign = 'center';
     ctx.fillText('▲  Scroll up', tray.x + tray.w / 2, listTop + 27);
   }
@@ -365,16 +385,16 @@ export function drawTray(ctx, state, time) {
   if (state.tray.scrollY < maxScroll - 1) {
     const activeDown = state.tray.scrollZoneDir === 1;
     const barY = tray.y + tray.h - SCROLL_ZONE_HEIGHT;
-    ctx.fillStyle = activeDown ? 'rgba(245, 158, 11, 0.24)' : 'rgba(23, 26, 30, 0.90)';
+    ctx.fillStyle = activeDown ? theme.trayScrollActiveBg : theme.trayScrollBg;
     ctx.fillRect(tray.x + 1, barY, tray.w - 1, SCROLL_ZONE_HEIGHT);
-    ctx.strokeStyle = activeDown ? '#f59e0b' : '#2a3038';
+    ctx.strokeStyle = activeDown ? theme.amberBright : theme.hairlineStrong;
     ctx.beginPath();
     ctx.moveTo(tray.x + 1, barY + 0.5);
     ctx.lineTo(tray.x + tray.w, barY + 0.5);
     ctx.stroke();
 
-    ctx.fillStyle = activeDown ? '#fef3c7' : '#8b949e';
-    ctx.font = '600 12px ui-monospace, Menlo, monospace';
+    ctx.fillStyle = activeDown ? theme.amber : theme.ink;
+    ctx.font = '700 12px ui-monospace, Menlo, monospace';
     ctx.textAlign = 'center';
     ctx.fillText('▼  Scroll down', tray.x + tray.w / 2, barY + 27);
   }
@@ -386,11 +406,11 @@ export function drawTray(ctx, state, time) {
     const thumbH = Math.max(28, trackH * ratio);
     const thumbY = trackY + (state.tray.scrollY / maxScroll) * (trackH - thumbH);
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
-    ctx.fillRect(tray.x + tray.w - 6, trackY, 3, trackH);
+    ctx.fillStyle = theme.isLight ? 'rgba(15, 23, 42, 0.10)' : 'rgba(255, 255, 255, 0.06)';
+    ctx.fillRect(tray.x + tray.w - 6, trackY, 3.5, trackH);
 
-    ctx.fillStyle = scrollingActive ? '#f59e0b' : '#586069';
-    ctx.fillRect(tray.x + tray.w - 6, thumbY, 3, thumbH);
+    ctx.fillStyle = scrollingActive ? theme.amberBright : theme.hairlineStrong;
+    ctx.fillRect(tray.x + tray.w - 6, thumbY, 3.5, thumbH);
   }
 
   ctx.restore();
