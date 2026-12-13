@@ -1,0 +1,396 @@
+import { clearBoard, loadPreset, removeWire, resetCamera, screenToWorld, zoomAtPoint } from '../state.js';
+import { HOLO_MAX_ZOOM, HOLO_MIN_ZOOM } from '../ui/hologram.js';
+import { clearComponent3D } from '../ui/hologram3dEngine.js';
+import { isPointInTray } from '../ui/tray.js';
+import {
+  findNodeAt,
+  findNodeNearScreenPoint,
+  findWireAlongCurve,
+  getWorkspaceCenter,
+} from './hitTest.js';
+
+export function createHudBindings({
+  state,
+  audio,
+  tracker,
+  guide,
+  settingsPanel,
+  hologramCtrl,
+  canvas,
+}) {
+  const btnModeWorkbench = document.getElementById('btn-mode-workbench');
+  const btnModeAr = document.getElementById('btn-mode-ar');
+  const presetSelect = document.getElementById('preset-select');
+  const btnClear = document.getElementById('btn-clear');
+  const btnGestures = document.getElementById('btn-gestures');
+  const btnMute = document.getElementById('btn-mute');
+  const btnZoomOut = document.getElementById('btn-zoom-out');
+  const btnZoomReset = document.getElementById('btn-zoom-reset');
+  const btnZoomIn = document.getElementById('btn-zoom-in');
+  const statusDot = document.getElementById('status-dot');
+  const statusText = document.getElementById('status-text');
+  const fpsText = document.getElementById('fps-text');
+  const alertBanner = document.getElementById('alert-banner');
+  const alertMessage = document.getElementById('alert-message');
+  const btnCutFaults = document.getElementById('btn-cut-faults');
+  const loadingOverlay = document.getElementById('loading-overlay');
+  const loadingStatus = document.getElementById('loading-status');
+  const btnMouseOnly = document.getElementById('btn-mouse-only');
+  const sleepOverlay = document.getElementById('sleep-overlay');
+  const btnWakeCamera = document.getElementById('btn-wake-camera');
+
+  let lastActivityMs = performance.now();
+  let preSleepViewMode = 'ar';
+
+  const hudCache = {
+    statusText: '',
+    handOk: null,
+    mouseOnly: null,
+    fpsInt: -1,
+    zoomPct: -1,
+    alertVisible: null,
+    alertText: '',
+    cutHidden: null,
+    hologramOpen: null,
+    arActive: null,
+    hologram3dVisible: null,
+    cameraSleeping: null,
+  };
+
+  function markUserActivity(nowMs = performance.now()) {
+    lastActivityMs = nowMs;
+  }
+
+  function setViewMode(mode) {
+    if (mode === 'ar' && !state.tracker.cameraActive) {
+      state.viewMode = 'workbench';
+    } else {
+      state.viewMode = mode;
+    }
+    btnModeWorkbench.classList.toggle('active', state.viewMode === 'workbench');
+    btnModeAr.classList.toggle('active', state.viewMode === 'ar');
+  }
+
+  async function wakeCameraFromSleep() {
+    if (!state.tracker.cameraSleeping) return;
+    lastActivityMs = performance.now();
+    const ok = await tracker.wakeCamera();
+    if (ok) {
+      setViewMode(preSleepViewMode || 'ar');
+    }
+  }
+
+  function syncBodyClasses() {
+    const holoOpen = Boolean(state.hologram.active && !state.hologram.closing);
+    if (hudCache.hologramOpen !== holoOpen) {
+      hudCache.hologramOpen = holoOpen;
+      document.body.classList.toggle('hologram-open', holoOpen);
+    }
+    const arActive = state.viewMode === 'ar' && Boolean(state.tracker.cameraActive);
+    if (hudCache.arActive !== arActive) {
+      hudCache.arActive = arActive;
+      document.body.classList.toggle('ar-active', arActive);
+    }
+    const holo3dVisible = Boolean(state.hologram.active || state.hologram.progress > 0);
+    if (hudCache.hologram3dVisible !== holo3dVisible) {
+      hudCache.hologram3dVisible = holo3dVisible;
+      document.body.classList.toggle('hologram-3d-visible', holo3dVisible);
+      if (!holo3dVisible) {
+        clearComponent3D();
+      }
+    }
+  }
+
+  function updateHudDom() {
+    if (hudCache.statusText !== state.tracker.statusText) {
+      hudCache.statusText = state.tracker.statusText;
+      statusText.textContent = hudCache.statusText;
+    }
+    const handOk = Boolean(state.cursor.handDetected);
+    if (hudCache.handOk !== handOk) {
+      hudCache.handOk = handOk;
+      statusDot.classList.toggle('hand-ok', handOk);
+    }
+    const mouseOnly =
+      !state.cursor.handDetected && (state.tracker.mouseOnly || !state.tracker.gesturesEnabled);
+    if (hudCache.mouseOnly !== mouseOnly) {
+      hudCache.mouseOnly = mouseOnly;
+      statusDot.classList.toggle('mouse-only', mouseOnly);
+    }
+    const fpsInt = Math.round(state.fps);
+    if (hudCache.fpsInt !== fpsInt) {
+      hudCache.fpsInt = fpsInt;
+      fpsText.textContent = `${fpsInt} fps`;
+    }
+    const zoomPct = Math.round(state.camera.zoom * 100);
+    if (hudCache.zoomPct !== zoomPct) {
+      hudCache.zoomPct = zoomPct;
+      btnZoomReset.textContent = `${zoomPct}%`;
+    }
+
+    const hasAlerts = state.alerts.length > 0;
+    if (hudCache.alertVisible !== hasAlerts) {
+      hudCache.alertVisible = hasAlerts;
+      alertBanner.classList.toggle('hidden', !hasAlerts);
+    }
+    if (hasAlerts) {
+      let maxStress = 0;
+      for (const n of state.nodes) {
+        if (n.sim.shorted || n.sim.overload || n.sim.broadcastStorm) {
+          maxStress = Math.max(maxStress, n.sim.stress);
+        }
+      }
+      const pct = Math.round(maxStress * 100);
+      const prefix = maxStress < 1 ? `[${pct}%] ` : '';
+      const hasFaultWires = state.wires.some((w) => w.sim.shorted || w.sim.storm);
+      if (hudCache.cutHidden !== !hasFaultWires) {
+        hudCache.cutHidden = !hasFaultWires;
+        btnCutFaults.classList.toggle('hidden', !hasFaultWires);
+      }
+      const msg = prefix + state.alerts.map((a) => a.message).join('  /  ');
+      if (hudCache.alertText !== msg) {
+        hudCache.alertText = msg;
+        alertMessage.textContent = msg;
+      }
+    }
+    if (hudCache.cameraSleeping !== state.tracker.cameraSleeping) {
+      hudCache.cameraSleeping = state.tracker.cameraSleeping;
+      sleepOverlay?.classList.toggle('hidden', !state.tracker.cameraSleeping);
+    }
+  }
+
+  function bindAll() {
+    btnModeWorkbench.addEventListener('click', () => {
+      audio.unlock();
+      setViewMode('workbench');
+    });
+
+    btnModeAr.addEventListener('click', async () => {
+      audio.unlock();
+      if (!state.tracker.cameraActive) {
+        const ok = await tracker.enableArCamera();
+        if (!ok) {
+          state.tracker.statusText = 'No camera connected';
+          setViewMode('workbench');
+          return;
+        }
+      }
+      setViewMode('ar');
+    });
+
+    presetSelect.addEventListener('change', (e) => {
+      audio.unlock();
+      const key = e.target.value;
+      if (key) {
+        loadPreset(key, state.width, state.height);
+        guide.setPresetTip(key);
+        audio.playSnapClick();
+      }
+    });
+
+    btnClear.addEventListener('click', () => {
+      audio.unlock();
+      clearBoard();
+      presetSelect.value = '';
+      guide.setPresetTip(null);
+      audio.playWireDelete();
+    });
+
+    btnMute.addEventListener('click', () => {
+      state.muted = !state.muted;
+      audio.setMuted(state.muted);
+      if (!state.muted) audio.unlock();
+      btnMute.textContent = state.muted ? 'Audio muted' : 'Audio on';
+      btnMute.classList.toggle('muted', state.muted);
+    });
+
+    btnGestures.addEventListener('click', () => {
+      audio.unlock();
+      state.tracker.gesturesEnabled = !state.tracker.gesturesEnabled;
+      btnGestures.textContent = state.tracker.gesturesEnabled ? 'Gestures on' : 'Gestures off';
+      btnGestures.classList.toggle('active', state.tracker.gesturesEnabled);
+      document.body.classList.toggle(
+        'mouse-mode',
+        !state.tracker.gesturesEnabled || state.tracker.mouseOnly
+      );
+      audio.playToggleClick(state.tracker.gesturesEnabled);
+    });
+
+    btnCutFaults.addEventListener('click', () => {
+      audio.unlock();
+      const faultWires = state.wires.filter((w) => w.sim.shorted || w.sim.storm);
+      if (faultWires.length === 0) return;
+      for (const w of faultWires) {
+        removeWire(w.id);
+      }
+      audio.playWireDelete();
+    });
+
+    btnMouseOnly.addEventListener('click', () => {
+      audio.unlock();
+      tracker.enableMouseFallback('Mouse mode');
+    });
+
+    btnWakeCamera?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      audio.unlock();
+      wakeCameraFromSleep();
+    });
+
+    for (const ev of ['pointermove', 'pointerdown', 'wheel', 'touchstart']) {
+      window.addEventListener(
+        ev,
+        () => {
+          markUserActivity();
+          if (state.tracker.cameraSleeping && ev !== 'pointermove') {
+            audio.unlock();
+            wakeCameraFromSleep();
+          }
+        },
+        { passive: true }
+      );
+    }
+
+    btnZoomIn.addEventListener('click', () => {
+      audio.unlock();
+      const center = getWorkspaceCenter(state);
+      zoomAtPoint(state.camera.zoom + 0.15, center.x, center.y);
+    });
+
+    btnZoomOut.addEventListener('click', () => {
+      audio.unlock();
+      const center = getWorkspaceCenter(state);
+      zoomAtPoint(state.camera.zoom - 0.15, center.x, center.y);
+    });
+
+    btnZoomReset.addEventListener('click', () => {
+      audio.unlock();
+      resetCamera();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'Shift') hologramCtrl.setShiftHeld(false);
+    });
+    window.addEventListener('blur', () => {
+      hologramCtrl.setShiftHeld(false);
+    });
+
+    window.addEventListener('keydown', (e) => {
+      markUserActivity();
+      if (state.tracker.cameraSleeping) {
+        audio.unlock();
+        wakeCameraFromSleep();
+        return;
+      }
+      if (e.key === 'Shift') hologramCtrl.setShiftHeld(true);
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+      if (e.key === 'Escape') {
+        if (state.hologram.active && !state.hologram.closing) {
+          hologramCtrl.closeHologram();
+          return;
+        }
+        if (settingsPanel.isOpen()) {
+          settingsPanel.setOpen(false);
+          return;
+        }
+      }
+      if (e.code === 'KeyL') {
+        audio.unlock();
+        tracker.resetOperatorLock();
+        audio.playToggleClick(false);
+        return;
+      }
+      if (e.code === 'KeyH') {
+        if (state.hologram.active && !state.hologram.closing) {
+          hologramCtrl.closeHologram();
+        } else if (state.cursor.visible && !isPointInTray(state, state.cursor.x, state.cursor.y)) {
+          const target = findNodeNearScreenPoint(state, state.cursor.x, state.cursor.y, 44);
+          if (target) hologramCtrl.openHologram(target);
+        }
+        return;
+      }
+      if (state.hologram.active && !state.hologram.closing) {
+        if (e.key === '+' || e.key === '=') {
+          state.hologram.targetZoom = Math.min(HOLO_MAX_ZOOM, state.hologram.targetZoom * 1.18);
+          audio.playHoloServo(state.hologram.targetZoom);
+        } else if (e.key === '-' || e.key === '_') {
+          state.hologram.targetZoom = Math.max(HOLO_MIN_ZOOM, state.hologram.targetZoom / 1.18);
+          audio.playHoloServo(state.hologram.targetZoom);
+        } else if (e.key === '0' || e.code === 'KeyR') {
+          hologramCtrl.resetHologramView();
+          audio.playHoloServo(1);
+        } else if (e.key === 'ArrowLeft') {
+          state.hologram.rotY = (state.hologram.rotY - 0.22) % (Math.PI * 2);
+        } else if (e.key === 'ArrowRight') {
+          state.hologram.rotY = (state.hologram.rotY + 0.22) % (Math.PI * 2);
+        } else if (e.key === 'ArrowUp') {
+          state.hologram.rotX = Math.max(-1.25, state.hologram.rotX - 0.14);
+        } else if (e.key === 'ArrowDown') {
+          state.hologram.rotX = Math.min(1.25, state.hologram.rotX + 0.14);
+        }
+        return;
+      }
+      const center = getWorkspaceCenter(state);
+      if (e.key === '+' || e.key === '=') {
+        zoomAtPoint(state.camera.zoom + 0.15, center.x, center.y);
+      } else if (e.key === '-' || e.key === '_') {
+        zoomAtPoint(state.camera.zoom - 0.15, center.x, center.y);
+      } else if (e.key === '0') {
+        resetCamera();
+      }
+    });
+
+    canvas.addEventListener('dblclick', (e) => {
+      if (state.hologram.active) return;
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      if (isPointInTray(state, sx, sy)) return;
+      const w = screenToWorld(sx, sy);
+      const node = findNodeAt(state, w.x, w.y);
+      if (node) {
+        audio.unlock();
+        hologramCtrl.openHologram(node);
+      }
+    });
+
+    canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      if (isPointInTray(state, sx, sy)) return;
+      const w = screenToWorld(sx, sy);
+      const wireId = findWireAlongCurve(state, w.x, w.y, 18 / state.camera.zoom);
+      if (wireId) {
+        removeWire(wireId);
+        audio.playWireDelete();
+      }
+    });
+  }
+
+  return {
+    setViewMode,
+    updateHudDom,
+    syncBodyClasses,
+    markUserActivity,
+    getLastActivityMs: () => lastActivityMs,
+    setLastActivityMs: (ms) => {
+      lastActivityMs = ms;
+    },
+    setPreSleepViewMode: (m) => {
+      preSleepViewMode = m;
+    },
+    onLoadingStatus: (msg) => {
+      loadingStatus.textContent = msg;
+    },
+    onTrackerReady: ({ mode }) => {
+      loadingOverlay.classList.add('hidden');
+      setViewMode(mode === 'hand' ? 'ar' : 'workbench');
+    },
+    onPresetLoadedFromGuide: (key) => {
+      presetSelect.value = key;
+    },
+    bindAll,
+  };
+}

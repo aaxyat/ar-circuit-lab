@@ -1,0 +1,368 @@
+/* Guided Challenge Panel */
+.guide-panel {
+  position: fixed;
+  top: calc(var(--hud-height) + 12px);
+  left: 16px;
+  width: 284px;
+  padding: 13px 14px;
+  border-radius: 8px;
+  background: rgba(23, 26, 30, 0.96);
+  border: 1px solid var(--hairline);
+  z-index: 18;
+}
+
+.guide-panel.hidden {
+  display: none;
+}
+
+.guide-panel.mission-done {
+  border-color: rgba(56, 217, 169, 0.55);
+}
+
+.guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.guide-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.guide-counter {
+  font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.guide-status {
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+  font-size: 0.68rem;
+  font-weight: 500;
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--amber);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.guide-status.done {
+  background: rgba(56, 217, 169, 0.14);
+  color: var(--phosphor);
+  border-color: rgba(56, 217, 169, 0.45);
+}
+
+.guide-hide {
+  background: transparent;
+  border: none;
+  color: var(--ink-dim);
+  font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.guide-hide:hover {
+  color: var(--ink);
+}
+
+.guide-title {
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 5px;
+}
+
+.guide-desc {
+  font-size: 0.8rem;
+  line-height: 1.42;
+  color: var(--ink-muted);
+}
+
+.guide-tip-box {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bench-bg);
+  border-left: 2.5px solid var(--amber);
+}
+
+.guide-tip-box.hidden {
+  display: none;
+}
+
+.guide-tip-label {
+  display: block;
+  font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+  font-size: 0.68rem;
+  color: var(--amber);
+  margin-bottom: 2px;
+}
+
+.guide-tip-text {
+  font-size: 0.76rem;
+  line-height: 1.38;
+  color: var(--ink);
+}
+
+.guide-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 11px;
+}
+
+.guide-btn {
+  flex: 1;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 1px solid var(--hairline);
+  background: var(--control-bg);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.guide-btn:hover {
+  background: var(--control-hover);
+  border-color: var(--hairline-strong);
+}
+
+.guide-btn.accent {
+  flex: 1.6;
+  border-color: rgba(245, 158, 11, 0.45);
+  color: var(--amber);
+}
+
+.guide-btn.hidden {
+  display: none;
+}
+
+/* Fault Banner */
+.alert-banner {
+  position: fixed;
+  top: calc(var(--hud-height) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-radius: 6px;
+  background: #271316;
+  border: 1px solid var(--fault-red);
+  color: #fee2e2;
+  font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+  font-size: 0.88rem;
+  font-weight: 600;
+  z-index: 25;
+  pointer-events: none;
+}
+
+.alert-banner.hidden {
+  display: none;
+}
+
+.alert-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--fault-red);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.alert-cut-btn {
+  margin-left: 6px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(254, 202, 202, 0.55);
+  background: rgba(239, 68, 68, 0.25);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.alert-cut-btn:hover {
+  background: var(--fault-red);
+  border-color: #ffffff;
+}
+
+.alert-cut-btn.hidden {
+  display: none;
+}
+
+/* Loading Overlay */
+.loading-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(17, 19, 21, 0.9);
+  backdrop-filter: blur(8px);
+  z-index: 40;
+  transition: opacity 0.22s ease;
+}
+
+.loading-overlay.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.loading-card {
+  width: min(440px, 92vw);
+  padding: 28px;
+  border-radius: 8px;
+  background: var(--chassis);
+  border: 1px solid var(--hairline-strong);
+  text-align: left;
+}
+
+.spinner {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 16px;
+  border-radius: 50%;
+  border: 2.5px solid var(--hairline-strong);
+  border-top-color: var(--amber);
+  animation: spin 0.85s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.loading-card h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+  color: var(--ink);
+}
+
+.loading-card p {
+  color: var(--ink-muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.loading-actions {
+  margin-top: 20px;
+}
+
+.primary-btn {
+  padding: 10px 18px;
+  border-radius: 6px;
+  border: 1px solid var(--amber);
+  background: var(--amber);
+  color: #111315;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.14s ease;
+}
+
+.primary-btn:hover {
+  opacity: 0.9;
+}
+
+.loading-sub {
+  margin-top: 14px;
+  font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+  font-size: 0.76rem !important;
+  color: var(--ink-dim) !important;
+}
+
+#hud-top,
+#guide-panel,
+#settings-panel,
+#alert-banner,
+#gesture-hint {
+  transition: opacity 0.22s ease;
+}
+
+body.hologram-open #hud-top,
+body.hologram-open #guide-panel,
+body.hologram-open #settings-panel,
+body.hologram-open #alert-banner,
+body.hologram-open #gesture-hint {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* High-End Frosted Glass HUD (disabled automatically in Low-End profile) */
+body.fx-glass-hud #hud-top,
+body.fx-glass-hud .guide-panel,
+body.fx-glass-hud .settings-panel,
+body.fx-glass-hud .gesture-hint {
+  background: rgba(20, 24, 30, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* Idle Camera Eco-Sleep Overlay */
+.sleep-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 14, 18, 0.84);
+  z-index: 35;
+}
+
+.sleep-overlay.hidden {
+  display: none;
+}
+
+.sleep-card {
+  width: min(380px, 90vw);
+  padding: 24px;
+  border-radius: 8px;
+  background: var(--chassis);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+
+.sleep-badge {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--amber);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.sleep-card h2 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+
+.sleep-card p {
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+  margin-bottom: 16px;
+}

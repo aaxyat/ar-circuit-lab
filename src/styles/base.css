@@ -1,0 +1,110 @@
+:root {
+  --bench-bg: #111315;
+  --chassis: #171a1e;
+  --control-bg: #20242a;
+  --control-hover: #282d35;
+  --hairline: #2a3038;
+  --hairline-strong: #3a424d;
+  --ink: #eceef1;
+  --ink-muted: #8b949e;
+  --ink-dim: #6e7781;
+  --amber: #f59e0b;
+  --phosphor: #38d9a9;
+  --patch-blue: #60a5fa;
+  --fault-red: #ef4444;
+  --hud-height: 60px;
+  --ar-brightness: 0.68;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bench-bg);
+  color: var(--ink);
+  font-family: 'SF Pro Display', 'Avenir Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+#webcam {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  object-fit: cover;
+  transform: scaleX(-1);
+  filter: brightness(var(--ar-brightness, 0.68));
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+body.ar-active #webcam {
+  opacity: 1;
+}
+
+.holo-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(3, 9, 18, 0.84);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+  transition: opacity 0.22s ease;
+}
+
+body.hologram-open .holo-backdrop {
+  opacity: 1;
+}
+
+body.fx-glass-hud .holo-backdrop {
+  background: rgba(3, 9, 18, 0.76);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+#holo-3d-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 2;
+  display: none;
+}
+
+body.hologram-3d-visible #holo-3d-canvas {
+  display: block;
+}
+
+#lab-canvas {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  cursor: none;
+  touch-action: none;
+  z-index: 3;
+}
+
+body.mouse-mode #lab-canvas {
+  cursor: crosshair;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}

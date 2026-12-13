@@ -1,0 +1,238 @@
+/* Top Instrument Bar */
+#hud-top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--hud-height);
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: rgba(23, 26, 30, 0.96);
+  border-bottom: 1px solid var(--hairline);
+  z-index: 20;
+}
+
+.hud-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.hud-brand h1 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.brand-tag {
+  font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+  font-size: 0.72rem;
+  color: var(--ink-dim);
+  white-space: nowrap;
+}
+
+.hud-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.segmented-control {
+  display: flex;
+  background: var(--bench-bg);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.hud-btn,
+.hud-select {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  background: var(--control-bg);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  white-space: nowrap;
+}
+
+.zoom-control .zoom-btn {
+  padding: 0 8px;
+  font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.zoom-control .zoom-readout {
+  padding: 0 7px;
+  min-width: 48px;
+  font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+.zoom-control .hud-btn:hover {
+  color: var(--amber);
+  background: var(--control-hover);
+}
+
+.segmented-control .hud-btn {
+  border-color: transparent;
+  background: transparent;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 4px;
+  color: var(--ink-muted);
+}
+
+.segmented-control .hud-btn.active {
+  background: var(--control-hover);
+  color: var(--amber);
+  border-color: var(--hairline-strong);
+}
+
+.hud-btn.active {
+  background: var(--control-hover);
+  color: var(--amber);
+  border-color: var(--hairline-strong);
+}
+
+.hud-btn:hover,
+.hud-select:hover {
+  border-color: var(--hairline-strong);
+  background: var(--control-hover);
+}
+
+.hud-btn.danger {
+  color: #fca5a5;
+}
+
+.hud-btn.danger:hover {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fecaca;
+}
+
+.hud-btn.muted {
+  border-color: rgba(245, 158, 11, 0.45);
+  color: var(--amber);
+}
+
+.hud-select {
+  padding-right: 24px;
+  outline: none;
+}
+
+.status-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 6px;
+  background: var(--bench-bg);
+  border: 1px solid var(--hairline);
+  font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+
+.status-dot.hand-ok {
+  background: var(--phosphor);
+}
+
+.status-dot.mouse-only {
+  background: var(--patch-blue);
+}
+
+.status-sep {
+  color: var(--hairline-strong);
+}
+
+#fps-text {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+/* Bottom Bench Strip */
+.gesture-hint {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  background: rgba(23, 26, 30, 0.88);
+  border: 1px solid var(--hairline);
+  color: var(--ink-muted);
+  font-family: 'SF Mono', ui-monospace, Menlo, monospace;
+  font-size: 0.74rem;
+  pointer-events: none;
+  z-index: 15;
+  white-space: nowrap;
+}
+
+.hint-sep {
+  color: var(--hairline-strong);
+}
+
+@media (max-width: 1340px) {
+  #hud-top {
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .brand-tag {
+    display: none;
+  }
+
+  .hud-controls {
+    gap: 4px;
+  }
+
+  .hud-btn,
+  .hud-select {
+    padding: 0 8px;
+    font-size: 0.77rem;
+  }
+
+  .segmented-control .hud-btn {
+    padding: 0 8px;
+  }
+
+  .status-badge {
+    padding: 0 8px;
+    font-size: 0.72rem;
+  }
+}
+
+@media (max-width: 1120px) {
+  .brand-tag,
+  .gesture-hint {
+    display: none;
+  }
+}
