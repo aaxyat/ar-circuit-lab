@@ -584,6 +584,12 @@ export function createHudBindings({
           return;
         }
       }
+      if (e.code === 'KeyB' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        audio.unlock();
+        const nowOn = settingsPanel.toggleFaceThumbAuth();
+        audio.playToggleClick(nowOn);
+        return;
+      }
       if (e.code === 'KeyL' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         audio.unlock();
         tracker.resetOperatorLock();

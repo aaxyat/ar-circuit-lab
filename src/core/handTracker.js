@@ -1132,12 +1132,22 @@ export class HandTracker {
       (this.operatorLockMgr.isLocked() ||
         this.operatorLockMgr.isCharging() ||
         this.subjectLockMgr.enrolled ||
+        this.subjectLockMgr.enrollActive ||
         this.subjectLockMgr.enrollStartMs > 0 ||
+        this.subjectLockMgr.thumbTriggerStartMs > 0 ||
+        this.subjectLockMgr.thumbVerifiedAtMs > 0 ||
         ol?.charging)
     ) {
       this.resetOperatorLock();
     }
-    if (!isBio && (this.subjectLockMgr.enrolled || this.subjectLockMgr.enrollStartMs > 0)) {
+    if (
+      !isBio &&
+      (this.subjectLockMgr.enrolled ||
+        this.subjectLockMgr.enrollActive ||
+        this.subjectLockMgr.enrollStartMs > 0 ||
+        this.subjectLockMgr.thumbTriggerStartMs > 0 ||
+        this.subjectLockMgr.thumbVerifiedAtMs > 0)
+    ) {
       this.subjectLockMgr.reset(false);
     }
 

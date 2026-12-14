@@ -83,6 +83,9 @@
           <button id="btn-gestures" class="hud-btn icon-btn active" type="button" title="Hand gestures: On" aria-label="Toggle hand gestures" aria-pressed="true">
             ✋
           </button>
+          <button id="btn-face-lock" class="hud-btn icon-btn active" type="button" title="Face &amp; Thumb Auth: On (B)" aria-label="Toggle Face and Thumb Recognition" aria-pressed="true">
+            🔒
+          </button>
           <button id="btn-mute" class="hud-btn icon-btn" type="button" title="Audio: On" aria-label="Toggle audio" aria-pressed="false">
             🔊
           </button>
@@ -315,6 +318,12 @@
 
         <section class="settings-section">
           <h3 class="settings-section-title">Exhibition Crowd Guard</h3>
+
+          <label class="setting-toggle" for="set-face-thumb-auth">
+            <span>Face &amp; thumb recognition</span>
+            <input id="set-face-thumb-auth" type="checkbox" />
+            <span class="toggle-track"></span>
+          </label>
 
           <div class="setting-row">
             <label for="set-operator-lock">Operator Recognition</label>

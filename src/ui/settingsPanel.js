@@ -14,9 +14,26 @@ export class SettingsController {
     this.onSettingsChanged = options.onSettingsChanged || (() => {});
     this.onRelockOperator = options.onRelockOperator || (() => {});
     this.open = false;
+    this.lastEnabledLockMode =
+      state.settings?.operatorLockMode && state.settings.operatorLockMode !== 'off'
+        ? state.settings.operatorLockMode
+        : 'biometric';
 
     this._bindEvents();
     this.syncFromState();
+  }
+
+  toggleFaceThumbAuth() {
+    const cur = this.state.settings?.operatorLockMode || 'off';
+    let nextMode;
+    if (cur === 'off') {
+      nextMode = this.lastEnabledLockMode || 'biometric';
+    } else {
+      this.lastEnabledLockMode = cur;
+      nextMode = 'off';
+    }
+    this._updateField('operatorLockMode', nextMode);
+    return nextMode !== 'off';
   }
 
   isOpen() {
@@ -76,7 +93,25 @@ export class SettingsController {
     bindSelect(this.el.cameraRes, 'cameraRes', false);
     bindSelect(this.el.trackRate, 'trackingRateHz', true);
     bindSelect(this.el.trackWidth, 'trackingInputWidth', true);
-    bindSelect(this.el.operatorLock, 'operatorLockMode', false);
+    if (this.el.faceThumbAuth) {
+      this.el.faceThumbAuth.addEventListener('change', (e) => {
+        const checked = Boolean(e.target.checked);
+        const nextMode = checked ? this.lastEnabledLockMode || 'biometric' : 'off';
+        this._updateField('operatorLockMode', nextMode);
+      });
+    }
+    if (this.el.faceLockBtn) {
+      this.el.faceLockBtn.addEventListener('click', () => {
+        this.toggleFaceThumbAuth();
+      });
+    }
+    this.el.operatorLock.addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (val && val !== 'off') {
+        this.lastEnabledLockMode = val;
+      }
+      this._updateField('operatorLockMode', val);
+    });
     if (this.el.ecoPause) {
       bindSelect(this.el.ecoPause, 'ecoPauseSec', true);
     }
@@ -206,7 +241,23 @@ export class SettingsController {
     this.el.handSmoothing.value = String(Math.round(s.handSmoothing * 100));
     this.el.valHandSmoothing.textContent = `${Math.round(s.handSmoothing * 100)}%`;
 
-    this.el.operatorLock.value = s.operatorLockMode || 'biometric';
+    const lockMode = s.operatorLockMode || 'biometric';
+    const authOn = lockMode !== 'off';
+    if (authOn) {
+      this.lastEnabledLockMode = lockMode;
+    }
+    this.el.operatorLock.value = lockMode;
+    if (this.el.faceThumbAuth) {
+      this.el.faceThumbAuth.checked = authOn;
+    }
+    if (this.el.faceLockBtn) {
+      this.el.faceLockBtn.textContent = authOn ? '🔒' : '🔓';
+      this.el.faceLockBtn.classList.toggle('active', authOn);
+      this.el.faceLockBtn.setAttribute('aria-pressed', authOn ? 'true' : 'false');
+      this.el.faceLockBtn.title = authOn
+        ? 'Face & Thumb Auth: On (B)'
+        : 'Face & Thumb Auth: Off — Direct hand control (B)';
+    }
     const crowdPct = Math.round((s.crowdMinHandSize ?? 0.07) * 100);
     this.el.crowdSize.value = String(crowdPct);
     this.el.valCrowdSize.textContent = crowdPct === 0 ? 'Off' : `${crowdPct}%`;

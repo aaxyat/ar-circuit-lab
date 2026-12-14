@@ -82,7 +82,6 @@ export const PROFILE_PERF_KEYS = [
   'bystanderHud',
   'holoHeadParallax',
   'subjectFocusDim',
-  'operatorLockMode',
 ];
 
 const ALLOWED_CAMERA_RES = new Set(Object.keys(CAMERA_RES_MAP));

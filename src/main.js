@@ -120,6 +120,8 @@ const settingsPanel = new SettingsController(
     valArBrightness: document.getElementById('val-ar-brightness'),
     handSmoothing: document.getElementById('set-hand-smoothing'),
     valHandSmoothing: document.getElementById('val-hand-smoothing'),
+    faceThumbAuth: document.getElementById('set-face-thumb-auth'),
+    faceLockBtn: document.getElementById('btn-face-lock'),
     operatorLock: document.getElementById('set-operator-lock'),
     bystanderHud: document.getElementById('set-bystander-hud'),
     turnAwayPause: document.getElementById('set-turn-away-pause'),
