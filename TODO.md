@@ -1,6 +1,6 @@
-# AR Circuit & Network Lab — Exhibition & Engineering TODO
+# Gesture Controlled Circuit Builder — Exhibition & Engineering TODO
 
-> Living backlog and exhibition readiness tracker for the **Gesture-Controlled Circuit & Network Builder**  
+> Living backlog and exhibition readiness tracker for **Gesture Controlled Circuit Builder**, presented by the students of **Madan Bhandari School of Science and Technology (SOST)**  
 > **Target Demo Rig:** Apple Mac M4 (16 GB RAM) · **Mode:** 100% Offline · **Display:** Bright-Room / Low-Contrast Projector
 
 ---

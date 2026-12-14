@@ -84,13 +84,31 @@ export function drawBackground(ctx, state) {
   ctx.restore();
 }
 
+function wrapCanvasText(ctx, text, maxWidth) {
+  const words = text.split(' ');
+  const lines = [];
+  let cur = '';
+  for (const word of words) {
+    const candidate = cur ? `${cur} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      cur = candidate;
+    } else {
+      if (cur) lines.push(cur);
+      cur = word;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
 export function drawEmptyPrompt(ctx, state) {
   const theme = getTheme(state);
   const cx = (state.width - TRAY_WIDTH) / 2;
   const cy = HUD_HEIGHT + (state.height - HUD_HEIGHT) / 2;
 
-  const title = 'Empty workbench';
+  const title = 'Gesture Controlled Circuit Builder';
   const subtitle = 'Pull a part from the tray or press 1–6 for a demo.';
+  const credit = 'Presented by the students of Madan Bhandari School of Science and Technology (SOST)';
   const padX = 28;
   const maxCardW = Math.max(260, state.width - TRAY_WIDTH - 48);
   const maxTextW = Math.max(180, maxCardW - padX * 2);
@@ -100,28 +118,22 @@ export function drawEmptyPrompt(ctx, state) {
   const titleW = ctx.measureText(title).width;
 
   ctx.font = '500 13px "IBM Plex Mono", monospace';
-  const words = subtitle.split(' ');
-  const lines = [];
-  let cur = '';
-  for (const word of words) {
-    const candidate = cur ? `${cur} ${word}` : word;
-    if (ctx.measureText(candidate).width <= maxTextW) {
-      cur = candidate;
-    } else {
-      if (cur) lines.push(cur);
-      cur = word;
-    }
-  }
-  if (cur) lines.push(cur);
-
+  const subLines = wrapCanvasText(ctx, subtitle, maxTextW);
   let maxLineW = 0;
-  for (const line of lines) {
+  for (const line of subLines) {
     maxLineW = Math.max(maxLineW, ctx.measureText(line).width);
   }
 
-  const cardW = Math.min(maxCardW, Math.max(320, Math.ceil(Math.max(titleW, maxLineW)) + padX * 2));
-  const lineHeight = 20;
-  const cardH = 58 + lines.length * lineHeight;
+  ctx.font = '600 11px "IBM Plex Mono", monospace';
+  const creditLines = wrapCanvasText(ctx, credit, maxTextW);
+  for (const line of creditLines) {
+    maxLineW = Math.max(maxLineW, ctx.measureText(line).width);
+  }
+
+  const cardW = Math.min(maxCardW, Math.max(340, Math.ceil(Math.max(titleW, maxLineW)) + padX * 2));
+  const subLineH = 20;
+  const creditLineH = 16;
+  const cardH = 66 + subLines.length * subLineH + creditLines.length * creditLineH;
   const cardTop = cy - cardH * 0.5;
 
   if (state.viewMode === 'ar') {
@@ -141,8 +153,15 @@ export function drawEmptyPrompt(ctx, state) {
 
   ctx.fillStyle = theme.inkMuted;
   ctx.font = '500 13px "IBM Plex Mono", monospace';
-  for (let i = 0; i < lines.length; i++) {
-    ctx.fillText(lines[i], cx, cardTop + 58 + i * lineHeight);
+  for (let i = 0; i < subLines.length; i++) {
+    ctx.fillText(subLines[i], cx, cardTop + 58 + i * subLineH);
+  }
+
+  const creditStartY = cardTop + 58 + subLines.length * subLineH + 8;
+  ctx.fillStyle = theme.inkDim;
+  ctx.font = '600 11px "IBM Plex Mono", monospace';
+  for (let i = 0; i < creditLines.length; i++) {
+    ctx.fillText(creditLines[i], cx, creditStartY + i * creditLineH);
   }
   ctx.restore();
 }

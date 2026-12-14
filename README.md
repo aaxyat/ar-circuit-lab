@@ -1,6 +1,6 @@
-# AR Circuit & Network Lab
+# Gesture Controlled Circuit Builder
 
-*Gesture-Controlled Circuit Builder* — an exhibition-grade, **100% offline** **AR Hand-Tracking Hardware & Network Simulator** built with **Vite**, **Vanilla ES Modules**, **HTML5 Canvas**, **MediaPipe Tasks Vision** (off-thread Web Workers), **ONNX Runtime Web** (WebGPU/WASM **ArcFace ResNet-50** Face ID), **Three.js** PBR 3D models, and the **Web Audio API**.
+Presented by the students of **Madan Bhandari School of Science and Technology (SOST)** — an exhibition-grade, **100% offline** **AR Hand-Tracking Hardware & Network Simulator** built with **Vite**, **Vanilla ES Modules**, **HTML5 Canvas**, **MediaPipe Tasks Vision** (off-thread Web Workers), **ONNX Runtime Web** (WebGPU/WASM **ArcFace ResNet-50** Face ID), **Three.js** PBR 3D models, and the **Web Audio API**.
 
 ## Screenshots
 

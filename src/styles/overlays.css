@@ -621,3 +621,37 @@ body.theme-dark .sleep-overlay {
   color: var(--ink-muted);
   margin-bottom: 16px;
 }
+
+.brand-kicker {
+  display: inline-block;
+  margin-bottom: 8px;
+  font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.loading-credit {
+  margin-top: -4px;
+  margin-bottom: 10px;
+  font-size: 0.8rem !important;
+  font-weight: 600;
+  color: var(--ink-dim) !important;
+}
+
+.sleep-card .brand-credit {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--ink-dim);
+  margin-bottom: 0;
+}
+
+.sleep-card .brand-credit strong {
+  color: var(--ink);
+  font-weight: 700;
+}

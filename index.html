@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AR Circuit &amp; Network Lab</title>
+    <title>Gesture Controlled Circuit Builder — Madan Bhandari SOST</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -20,7 +20,8 @@
 
     <header id="hud-top">
       <div class="hud-brand">
-        <h1>AR Circuit Lab</h1>
+        <h1>Gesture Controlled Circuit Builder</h1>
+        <span class="brand-subtitle">Presented by Students of Madan Bhandari School of Science and Technology (SOST)</span>
       </div>
 
       <div class="hud-controls">
@@ -430,7 +431,11 @@
         <p id="eco-pause-desc">
           AI vision &amp; 60 FPS rendering paused to save battery and keep your laptop cool. Step in front of the camera or click Resume to wake.
         </p>
-        <button id="btn-resume-eco" class="primary-btn" type="button">Resume Lab</button>
+        <button id="btn-resume-eco" class="primary-btn" type="button">Resume</button>
+        <p class="brand-credit">
+          <strong>Gesture Controlled Circuit Builder</strong><br />
+          Presented by the students of Madan Bhandari School of Science and Technology (SOST)
+        </p>
       </div>
     </div>
 
@@ -440,13 +445,19 @@
         <h2>Camera Sleeping</h2>
         <p>No operator detected — webcam powered down to save battery.</p>
         <button id="btn-wake-camera" class="primary-btn" type="button">Wake Camera</button>
+        <p class="brand-credit">
+          <strong>Gesture Controlled Circuit Builder</strong><br />
+          Presented by the students of Madan Bhandari School of Science and Technology (SOST)
+        </p>
       </div>
     </div>
 
     <div id="loading-overlay" class="loading-overlay">
       <div class="loading-card">
         <div class="spinner"></div>
-        <h2>AR Circuit &amp; Network Lab</h2>
+        <span class="brand-kicker">Madan Bhandari School of Science and Technology (SOST)</span>
+        <h2>Gesture Controlled Circuit Builder</h2>
+        <p class="loading-credit">Presented by the students of SOST</p>
         <p id="loading-status">Starting webcam &amp; loading HandLandmarker…</p>
         <div class="loading-actions">
           <button id="btn-mouse-only" class="primary-btn" type="button">
