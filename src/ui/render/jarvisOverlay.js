@@ -6,9 +6,11 @@ import {
   drawAnimatedWireframeMesh,
   drawBystanderTacticalLockout,
   drawFaceIdHudReticle,
+  drawJarvisBrackets,
   drawLockFinaleFx,
   drawRejectedHandRipple,
   drawStandbyTargetLock,
+  drawThumbAuthReticle,
   drawTurnAwayAmberShield,
   drawVisorCornerHud,
   drawWelcomeReacquireFx,
@@ -177,7 +179,10 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
   );
 
   // 1. Iron Man / Stark parallax visor corner HUD framing during active biometric transitions
-  if (!state.hologram.active && (subj.enrolling || showLockBurst || showWelcomeBurst || showTurnAway)) {
+  if (
+    !state.hologram.active &&
+    (subj.thumbAuth?.active || subj.enrolling || showLockBurst || showWelcomeBurst || showTurnAway)
+  ) {
     drawVisorCornerHud(ctx, subj, width, height, timeMs, glowOn, theme);
   }
 
@@ -200,7 +205,7 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
           }
         }
       }
-      if (primaryBox) {
+      if (primaryBox && !subj.thumbAuth?.active) {
         drawStandbyTargetLock(ctx, primaryBox, timeMs, glowOn, theme);
       }
       if (state.settings?.bystanderHud !== false) {
@@ -221,9 +226,33 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
     }
   }
 
-  // 3. Kinetic Enrollment Scan, Lock Finale, Welcome Reacquire, & Turn-Away Pause
+  // 3. Step 1 Thumb Auth Circles, Step 2 Face ID Scan, Lock Finale, Welcome Reacquire, & Turn-Away Pause
   if (!state.hologram.active) {
-    if (subj.enrolling && opFaceBox && subj.operatorFace) {
+    if (subj.thumbAuth?.active) {
+      drawThumbAuthReticle(ctx, subj.thumbAuth, subj, width, height, timeMs, glowOn, theme);
+      if (opFaceBox) {
+        const pad = 18;
+        const faceCol = subj.thumbAuth.verified ? theme.jarvisSuccess : theme.jarvisPrimary;
+        drawJarvisBrackets(
+          ctx,
+          opFaceBox.x - pad,
+          opFaceBox.y - pad,
+          opFaceBox.w + pad * 2,
+          opFaceBox.h + pad * 2,
+          14,
+          faceCol,
+          theme.isLight ? 2.0 : 1.5
+        );
+        ctx.font = '700 9.5px "IBM Plex Mono", ui-monospace, Menlo, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = faceCol;
+        ctx.fillText(
+          subj.thumbAuth.verified ? 'STEP 2 · STARTING FACE ID' : 'STEP 2 · FACE ID NEXT',
+          opFaceBox.cx,
+          opFaceBox.y - pad - 8
+        );
+      }
+    } else if (subj.enrolling && opFaceBox && subj.operatorFace) {
       drawAnimatedWireframeMesh(ctx, subj.operatorFace, subj, width, height, theme.jarvisPrimary, 0.95, glowOn, timeMs, 'scan');
       const pad = 26;
       drawFaceIdHudReticle(
@@ -263,16 +292,25 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
   let pillColor = theme.jarvisPrimary;
   let pillProgress = null;
 
-  if (subj.enrolling) {
+  if (subj.thumbAuth?.active && !subj.thumbAuth.verified) {
+    const pct = Math.round((subj.thumbAuth.progress || 0) * 100);
+    pillText = `STEP 1/2 · THUMB AUTH ${pct}%  //  HOLD 👍 STEADY TO VERIFY`;
+    pillColor = subj.thumbAuth.progress > 0.78 ? theme.jarvisSuccess : theme.jarvisPrimary;
+    pillProgress = subj.thumbAuth.progress;
+  } else if (subj.thumbAuth?.active && subj.thumbAuth.verified) {
+    pillText = `STEP 1/2 ALL RIGHT ✓  //  COMMENCING FACE ID (${idLabel})…`;
+    pillColor = theme.jarvisSuccess;
+    pillProgress = 1;
+  } else if (subj.enrolling) {
     const pct = Math.round(subj.enrollProgress * 100);
     pillText =
       subj.enrollPhase === 'turn_right'
-        ? `FACE ID ${idLabel} · ${pct}%  //  TURN HEAD RIGHT →`
-        : `FACE ID ${idLabel} · ${pct}%  //  NOW TURN HEAD SLOWLY LEFT ←`;
+        ? `STEP 2/2 · FACE ID ${idLabel} · ${pct}%  //  TURN HEAD RIGHT →`
+        : `STEP 2/2 · FACE ID ${idLabel} · ${pct}%  //  NOW TURN HEAD SLOWLY LEFT ←`;
     pillColor = theme.jarvisPrimary;
     pillProgress = subj.enrollProgress;
   } else if (!subj.enrolled) {
-    pillText = `STANDBY  //  Show 👍 for Face ID (${idLabel})`;
+    pillText = `STANDBY  //  Hold 👍 to verify (Step 1/2)`;
     pillColor = theme.jarvisSecondary;
   } else if (showLockBurst) {
     const angleCount = subj.enrollAngleCount || 3;
@@ -304,7 +342,7 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
   const pillX = (width - pillW) * 0.5;
   subj.bannerRect = { x: pillX, y: bannerY, w: pillW, h: pillH };
 
-  if (glowOn && (subj.enrolling || showLockBurst || showWelcomeBurst)) {
+  if (glowOn && (subj.thumbAuth?.active || subj.enrolling || showLockBurst || showWelcomeBurst)) {
     ctx.shadowColor = pillColor;
     ctx.shadowBlur = 14;
   }
@@ -312,13 +350,13 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
   ctx.roundRect(pillX, bannerY, pillW, pillH, 7);
   ctx.fillStyle = theme.jarvisBannerBg;
   ctx.fill();
-  ctx.lineWidth = theme.isLight ? 2.0 : subj.enrolling || showLockBurst || showWelcomeBurst ? 1.6 : 1.1;
+  ctx.lineWidth = theme.isLight ? 2.0 : subj.thumbAuth?.active || subj.enrolling || showLockBurst || showWelcomeBurst ? 1.6 : 1.1;
   ctx.strokeStyle = pillColor;
   ctx.stroke();
   ctx.shadowBlur = 0;
 
   // Animated scanner glint sweeping along the pill border when enrolling or verifying
-  if (subj.enrolling || showLockBurst || showWelcomeBurst) {
+  if (subj.thumbAuth?.active || subj.enrolling || showLockBurst || showWelcomeBurst) {
     const glintX = pillX + ((timeMs * 0.14) % Math.max(40, pillW - 36));
     ctx.strokeStyle = theme.isLight ? theme.ink : '#ffffff';
     ctx.lineWidth = 1.6;

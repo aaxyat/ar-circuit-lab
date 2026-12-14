@@ -1068,7 +1068,11 @@ export class HandTracker {
           ? 'Turn head RIGHT →'
           : 'Turn head LEFT ←'
         : !bioUnlocked
-        ? 'Standby (👍 Face ID)'
+        ? subj?.thumbAuth?.active
+          ? subj.thumbAuth.verified
+            ? 'All right ✓ · Face ID next'
+            : `Step 1/2 · Verify 👍 ${Math.round((subj.thumbAuth.progress || 0) * 100)}%`
+          : 'Standby (👍 Pair)'
         : !subj?.operatorPresent
         ? `Waiting for OP-0${subj?.operatorId || 1}`
         : `OP-0${subj?.operatorId || 1} Ready`;
@@ -1143,7 +1147,8 @@ export class HandTracker {
       if (
         !this.subjectLockMgr.enrolled &&
         !this.subjectLockMgr.enrollActive &&
-        !this.subjectLockMgr.thumbTriggerStartMs
+        !this.subjectLockMgr.thumbTriggerStartMs &&
+        !this.subjectLockMgr.thumbVerifiedAtMs
       ) {
         detectIntervalMs = Math.max(detectIntervalMs, 200);
       }
@@ -1391,7 +1396,8 @@ export class HandTracker {
       anyHandActive ||
       Boolean(this.state.operatorLock?.charging) ||
       Boolean(this.state.subject?.operatorPresent) ||
-      Boolean(this.state.subject?.enrolling);
+      Boolean(this.state.subject?.enrolling) ||
+      Boolean(this.state.subject?.thumbAuth?.active);
     this.state.tracker.personPresent = anyPersonDetected;
     if (anyPersonDetected) {
       this.state.tracker.lastPersonSeenMs = nowMs;

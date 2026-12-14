@@ -23,6 +23,7 @@ const fxState = {
   lastFrameMs: 0,
   lastLockTriggerMs: -1,
   lastWelcomeTriggerMs: -1,
+  lastThumbVerifiedTriggerMs: -1,
   prevZones: { right: false, center: false, left: false },
   zoneUnlockMs: { right: -Infinity, center: -Infinity, left: -Infinity },
   particles: [],
@@ -147,6 +148,13 @@ export function syncFxEvents(subj, faceBox, width, height, timeMs, particleDensi
     fxState.prevZones.right = Boolean(zones.right);
     fxState.prevZones.center = Boolean(zones.center);
     fxState.prevZones.left = Boolean(zones.left);
+  }
+
+  // Detect Step 1 thumb verification burst
+  if (subj.thumbAuth?.verifiedAtMs > 0 && subj.thumbAuth.verifiedAtMs !== fxState.lastThumbVerifiedTriggerMs) {
+    fxState.lastThumbVerifiedTriggerMs = subj.thumbAuth.verifiedAtMs;
+    const tp = mapVideoToCoverScreen(subj.thumbAuth.nx, subj.thumbAuth.ny, vw, vh, width, height);
+    spawnRadialBurst(tp.x, tp.y, Math.round(28 * scale), [tCol.jarvisSuccess, tCol.jarvisPrimary], 100, 300, 720, 2.4);
   }
 
   // Detect Lock-In finale burst
@@ -794,6 +802,148 @@ export function drawRejectedHandRipple(ctx, rej, timeMs, theme = LIGHT_THEME) {
   ctx.restore();
 }
 
+export function drawThumbAuthReticle(ctx, thumbAuth, subj, sw, sh, timeMs, glowOn, theme = LIGHT_THEME) {
+  if (!thumbAuth?.active) return;
+  const vw = subj.videoW || 1280;
+  const vh = subj.videoH || 720;
+  const pt = mapVideoToCoverScreen(thumbAuth.nx, thumbAuth.ny, vw, vh, sw, sh);
+  const tx = pt.x;
+  const ty = pt.y;
+
+  ctx.save();
+
+  if (thumbAuth.verified) {
+    const age = Math.max(0, timeMs - (thumbAuth.verifiedAtMs || 0));
+    const u = Math.max(0, Math.min(1, age / 750));
+    const ease = 1 - Math.pow(1 - u, 3);
+    const rOuter = 48 + ease * 18;
+    const rInner = 34 + ease * 8;
+    const rWave = 50 + ease * 52;
+    const colOk = theme.jarvisSuccess;
+
+    if (glowOn) {
+      ctx.shadowColor = colOk;
+      ctx.shadowBlur = 14;
+    }
+
+    // Expanding verification ripple
+    ctx.strokeStyle = colOk;
+    ctx.globalAlpha = (1 - u) * 0.72;
+    ctx.lineWidth = 2.4 * (1 - u * 0.5);
+    ctx.beginPath();
+    ctx.arc(tx, ty, rWave, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = 1;
+
+    // Outer emerald circle (with white halo in light mode)
+    if (theme.isLight) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.lineWidth = 6.2;
+      ctx.beginPath();
+      ctx.arc(tx, ty, rOuter, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = colOk;
+    ctx.lineWidth = 3.6;
+    ctx.beginPath();
+    ctx.arc(tx, ty, rOuter, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inner emerald circle + soft translucent tint
+    ctx.fillStyle = theme.isLight ? 'rgba(5, 150, 105, 0.16)' : 'rgba(56, 217, 169, 0.14)';
+    ctx.beginPath();
+    ctx.arc(tx, ty, rInner, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = colOk;
+    ctx.stroke();
+
+    // Crisp checkmark centered on thumb
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = theme.isLight ? '#047857' : '#ffffff';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(tx - 10, ty + 1);
+    ctx.lineTo(tx - 2, ty + 9);
+    ctx.lineTo(tx + 12, ty - 8);
+    ctx.stroke();
+
+    ctx.font = '700 10.5px "IBM Plex Mono", ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'center';
+    drawTextWithHalo(ctx, '✓ ALL RIGHT · STARTING FACE ID', tx, ty - rOuter - 14, colOk, theme.textHalo);
+    ctx.restore();
+    return;
+  }
+
+  // Step 1A: Two concentric circles running around the thumb while holding 👍
+  const p = Math.max(0, Math.min(1, thumbAuth.progress || 0));
+  const pct = Math.round(p * 100);
+  const rOuter = 48 - p * 6;
+  const rInner = 34 - p * 4;
+  const activeCol = p > 0.78 ? theme.jarvisSuccess : theme.jarvisPrimary;
+
+  // 1. Outer circle: track + sweeping progress arc + glowing runner dot
+  ctx.strokeStyle = theme.isLight ? 'rgba(15, 23, 42, 0.18)' : 'rgba(255, 255, 255, 0.16)';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.arc(tx, ty, rOuter, 0, Math.PI * 2);
+  ctx.stroke();
+
+  if (p > 0.01) {
+    const startA = -Math.PI / 2;
+    const endA = startA + Math.PI * 2 * p;
+    if (theme.isLight) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 6.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(tx, ty, rOuter, startA, endA);
+      ctx.stroke();
+    }
+    if (glowOn) {
+      ctx.shadowColor = activeCol;
+      ctx.shadowBlur = 12;
+    }
+    ctx.strokeStyle = activeCol;
+    ctx.lineWidth = 3.8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(tx, ty, rOuter, startA, endA);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Leading runner dot riding the outer circle
+    const dotX = tx + Math.cos(endA) * rOuter;
+    const dotY = ty + Math.sin(endA) * rOuter;
+    ctx.fillStyle = theme.isLight ? '#0f172a' : '#ffffff';
+    ctx.beginPath();
+    ctx.arc(dotX, dotY, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 2. Inner circle: counter-rotating segmented orbital ring
+  ctx.save();
+  ctx.translate(tx, ty);
+  ctx.rotate(-timeMs * 0.0045);
+  ctx.setLineDash([12, 7]);
+  ctx.strokeStyle = theme.isLight ? 'rgba(2, 132, 199, 0.85)' : 'rgba(103, 232, 249, 0.85)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(0, 0, rInner, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  ctx.font = '700 10px "IBM Plex Mono", ui-monospace, Menlo, monospace';
+  ctx.textAlign = 'center';
+  drawTextWithHalo(ctx, `STEP 1/2 · VERIFYING 👍 ${pct}%`, tx, ty - rOuter - 14, activeCol, theme.textHalo);
+
+  ctx.restore();
+}
+
 export function drawStandbyTargetLock(ctx, box, timeMs, glowOn, theme = LIGHT_THEME) {
   if (!box) return;
   const pad = 20;
@@ -813,7 +963,7 @@ export function drawStandbyTargetLock(ctx, box, timeMs, glowOn, theme = LIGHT_TH
 
   ctx.font = '700 9.5px "IBM Plex Mono", ui-monospace, Menlo, monospace';
   ctx.textAlign = 'center';
-  drawTextWithHalo(ctx, 'SHOW 👍 FOR FACE ID', box.cx, by - 8, theme.jarvisSecondary, theme.textHalo);
+  drawTextWithHalo(ctx, 'HOLD 👍 TO PAIR', box.cx, by - 8, theme.jarvisSecondary, theme.textHalo);
   ctx.restore();
 }
 

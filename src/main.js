@@ -326,9 +326,18 @@ function tick(nowMs) {
   if (state.operatorLock.justLocked || state.subject?.justLocked) {
     audio.unlock();
     audio.playOperatorLock();
+  } else if (state.subject?.justThumbVerified) {
+    audio.unlock();
+    audio.playZoneCaptured(2);
   } else if (state.subject?.justReacquired) {
     audio.unlock();
     audio.playWelcomeBack();
+  } else if (
+    state.subject?.thumbAuth?.active &&
+    !state.subject.thumbAuth.verified &&
+    state.subject.thumbAuth.progress > 0.03
+  ) {
+    audio.playLockTick(state.subject.thumbAuth.progress, nowMs);
   } else if (state.subject?.enrolling && state.subject.enrollProgress > 0.04) {
     audio.playBiometricScanPulse(state.subject.enrollProgress, nowMs);
   } else if (state.operatorLock.charging && state.operatorLock.progress > 0.05) {

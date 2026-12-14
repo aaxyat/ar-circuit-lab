@@ -1,6 +1,7 @@
 export const BIOMETRIC_ENROLL_MS = 1000;
-export const ENROLL_TRIGGER_MS = 220;
-export const ENROLL_GRACE_MS = 280;
+export const ENROLL_TRIGGER_MS = 1150;
+export const THUMB_AUTH_CONFIRM_MS = 750;
+export const ENROLL_GRACE_MS = 320;
 export const ENROLL_SESSION_TIMEOUT_MS = 12000;
 export const ENROLL_FACE_LOST_RESET_MS = 2500;
 export const ENROLL_YAW_RIGHT_DEG = 13;
@@ -404,6 +405,8 @@ export class SubjectLockManager {
 
     this.thumbTriggerStartMs = 0;
     this.lastThumbMs = -Infinity;
+    this.thumbVerifiedAtMs = 0;
+    this.thumbAuthPos = { nx: 0.5, ny: 0.5 };
     this.enrollActive = false;
     this.enrollStartMs = 0;
     this.enrollLastFaceMs = -Infinity;
@@ -430,6 +433,8 @@ export class SubjectLockManager {
   _clearEnrollSession() {
     this.thumbTriggerStartMs = 0;
     this.lastThumbMs = -Infinity;
+    this.thumbVerifiedAtMs = 0;
+    this.thumbAuthPos = { nx: 0.5, ny: 0.5 };
     this.enrollActive = false;
     this.enrollStartMs = 0;
     this.enrollLastFaceMs = -Infinity;
@@ -465,6 +470,15 @@ export class SubjectLockManager {
     this._syncState({
       justLocked: false,
       justReacquired: false,
+      justThumbVerified: false,
+      thumbAuth: {
+        active: false,
+        verified: false,
+        progress: 0,
+        nx: 0.5,
+        ny: 0.5,
+        verifiedAtMs: 0,
+      },
       enrolling: false,
       enrollProgress: 0,
       enrollPhase: 'idle',
@@ -593,6 +607,7 @@ export class SubjectLockManager {
     if (s) {
       s.justLocked = false;
       s.justReacquired = false;
+      s.justThumbVerified = false;
     }
     this.rejectedHandHistory = this.rejectedHandHistory.filter((r) => nowMs - r.atMs <= 480);
 
@@ -611,8 +626,24 @@ export class SubjectLockManager {
             enrollYawDeg: 0,
           });
         }
+      } else if (this.thumbVerifiedAtMs > 0) {
+        if (nowMs - this.thumbVerifiedAtMs > THUMB_AUTH_CONFIRM_MS + ENROLL_FACE_LOST_RESET_MS) {
+          this._clearEnrollSession();
+          this._syncState({
+            enrolling: false,
+            enrollProgress: 0,
+            enrollPhase: 'idle',
+            thumbAuth: { active: false, verified: false, progress: 0, nx: 0.5, ny: 0.5, verifiedAtMs: 0 },
+          });
+        }
       } else if (this.thumbTriggerStartMs > 0 && nowMs - this.lastThumbMs > ENROLL_GRACE_MS) {
         this.thumbTriggerStartMs = 0;
+        this._syncState({
+          enrolling: false,
+          enrollProgress: 0,
+          enrollPhase: 'idle',
+          thumbAuth: { active: false, verified: false, progress: 0, nx: 0.5, ny: 0.5, verifiedAtMs: 0 },
+        });
       }
     } else if (this.enrolled && this.operatorPresent && nowMs - this.lastSeenMs > POSE_CONTINUITY_TIMEOUT_MS) {
       this.operatorPresent = false;
@@ -655,49 +686,182 @@ export class SubjectLockManager {
     if (s) {
       s.justLocked = false;
       s.justReacquired = false;
+      s.justThumbVerified = false;
     }
 
     // Expire old rejected-hand visual ripples after 480ms
     this.rejectedHandHistory = this.rejectedHandHistory.filter((r) => nowMs - r.atMs <= 480);
 
-    // 1. Not enrolled yet: 👍 briefly triggers Apple Face ID right-to-left multi-angle head sweep
+    const getThumbVideoPos = (hand) => {
+      const lm = hand?.lm;
+      if (lm?.[3] && lm?.[4]) {
+        return { nx: (lm[3].x + lm[4].x) * 0.5, ny: (lm[3].y + lm[4].y) * 0.5 };
+      }
+      if (lm?.[4]) return { nx: lm[4].x, ny: lm[4].y };
+      if (lm?.[0]) return { nx: lm[0].x, ny: lm[0].y };
+      return { nx: 0.5, ny: 0.5 };
+    };
+
+    const inactiveThumbAuth = () => ({
+      active: false,
+      verified: false,
+      progress: 0,
+      nx: 0.5,
+      ny: 0.5,
+      verifiedAtMs: 0,
+    });
+
+    // 1. Not enrolled yet: Step 1 (thumb auth circles) -> Step 2 (right-to-left Face ID)
     if (!this.enrolled) {
       const thumbsHands = rawHands.filter((h) => h.thumbsUp);
 
       if (!this.enrollActive) {
-        let candidateSubj = null;
-        if (thumbsHands.length > 0 && subjects.length > 0) {
-          let bestDist = Infinity;
-          for (const subj of subjects) {
-            for (const th of thumbsHands) {
-              const d = th.lm?.[0] ? minDistanceHandToSubject(th.lm[0], subj) : Infinity;
-              if (d < bestDist) {
-                bestDist = d;
-                candidateSubj = subj;
+        if (this.thumbVerifiedAtMs > 0) {
+          let trackSubj = null;
+          if (subjects.length > 0) {
+            if (this.enrollingSubjectPos) {
+              let bestD = 0.35;
+              for (const subj of subjects) {
+                if (!subj.face) continue;
+                const d = Math.hypot(subj.cx - this.enrollingSubjectPos.cx, subj.cy - this.enrollingSubjectPos.cy);
+                if (d < bestD) {
+                  bestD = d;
+                  trackSubj = subj;
+                }
               }
             }
+            if (!trackSubj) {
+              trackSubj = subjects.filter((x) => x.face).sort((a, b) => b.size - a.size)[0] || null;
+            }
           }
-          if (!candidateSubj || bestDist > 0.45) {
-            candidateSubj = [...subjects].sort((a, b) => b.size - a.size)[0] || null;
-          }
-        }
 
-        if (thumbsHands.length >= 1 && candidateSubj?.face) {
-          if (this.thumbTriggerStartMs === 0) {
-            this.thumbTriggerStartMs = nowMs;
+          if (nowMs - this.thumbVerifiedAtMs >= THUMB_AUTH_CONFIRM_MS) {
+            if (trackSubj?.face) {
+              this.enrollActive = true;
+              this.enrollStartMs = nowMs;
+              this.enrollLastSampleMs = nowMs;
+              this.enrollLastFaceMs = nowMs;
+              this.enrollBuckets = createEmptyEnrollBuckets();
+              this.thumbVerifiedAtMs = 0;
+              this._captureEnrollSample(trackSubj, nowMs);
+            } else if (nowMs - this.thumbVerifiedAtMs > THUMB_AUTH_CONFIRM_MS + ENROLL_FACE_LOST_RESET_MS) {
+              this._clearEnrollSession();
+              this._syncState({
+                enrolling: false,
+                enrollProgress: 0,
+                enrollPhase: 'idle',
+                thumbAuth: inactiveThumbAuth(),
+                operatorFace: null,
+                operatorPose: null,
+                bystanders: subjects.filter((x) => x.face).map((x) => ({ bbox: x.face.bbox, matchScore: 0 })),
+                rejectedHands: this.rejectedHandHistory,
+              });
+              return { activeHands: [], rejectedHands: [], statusText: 'Standby (👍 Pair)' };
+            }
           }
-          this.lastThumbMs = nowMs;
-          if (nowMs - this.thumbTriggerStartMs >= ENROLL_TRIGGER_MS) {
-            this.enrollActive = true;
-            this.enrollStartMs = nowMs;
-            this.enrollLastSampleMs = nowMs;
-            this.enrollLastFaceMs = nowMs;
-            this.enrollBuckets = createEmptyEnrollBuckets();
-            this._captureEnrollSample(candidateSubj, nowMs);
-          } else {
+
+          if (!this.enrollActive) {
             this._syncState({
               enrolling: false,
               enrollProgress: 0,
+              enrollPhase: 'thumb_verified',
+              thumbAuth: {
+                active: true,
+                verified: true,
+                progress: 1,
+                nx: this.thumbAuthPos.nx,
+                ny: this.thumbAuthPos.ny,
+                verifiedAtMs: this.thumbVerifiedAtMs,
+              },
+              operatorFace: trackSubj?.face
+                ? {
+                    bbox: trackSubj.face.bbox,
+                    meshStrips: trackSubj.face.meshStrips,
+                    headPose: trackSubj.headPose,
+                    matchScore: 0,
+                  }
+                : null,
+              operatorPose: trackSubj?.pose || this.lastOperatorPose || null,
+              bystanders: subjects
+                .filter((other) => other !== trackSubj && other.face)
+                .map((other) => ({ bbox: other.face.bbox, matchScore: 0 })),
+              rejectedHands: [],
+            });
+            return { activeHands: [], rejectedHands: [], statusText: 'All right ✓ · Starting Face ID' };
+          }
+        } else {
+          let candidateSubj = null;
+          let matchedThumbHand = null;
+          if (thumbsHands.length > 0 && subjects.length > 0) {
+            let bestDist = Infinity;
+            for (const subj of subjects) {
+              for (const th of thumbsHands) {
+                const d = th.lm?.[0] ? minDistanceHandToSubject(th.lm[0], subj) : Infinity;
+                if (d < bestDist) {
+                  bestDist = d;
+                  candidateSubj = subj;
+                  matchedThumbHand = th;
+                }
+              }
+            }
+            if (!candidateSubj || bestDist > 0.45) {
+              candidateSubj = [...subjects].sort((a, b) => b.size - a.size)[0] || null;
+              matchedThumbHand = thumbsHands[0] || null;
+            }
+          }
+
+          if (matchedThumbHand && candidateSubj?.face) {
+            this.thumbAuthPos = getThumbVideoPos(matchedThumbHand);
+            if (this.thumbTriggerStartMs === 0) {
+              this.thumbTriggerStartMs = nowMs;
+            }
+            this.lastThumbMs = nowMs;
+            const thumbProgress = Math.max(0, Math.min(1, (nowMs - this.thumbTriggerStartMs) / ENROLL_TRIGGER_MS));
+
+            if (nowMs - this.thumbTriggerStartMs >= ENROLL_TRIGGER_MS) {
+              this.thumbVerifiedAtMs = nowMs;
+              this.thumbTriggerStartMs = 0;
+              this.enrollingSubjectPos = { cx: candidateSubj.cx, cy: candidateSubj.cy };
+              this._syncState({
+                enrolling: false,
+                enrollProgress: 0,
+                enrollPhase: 'thumb_verified',
+                justThumbVerified: true,
+                thumbAuth: {
+                  active: true,
+                  verified: true,
+                  progress: 1,
+                  nx: this.thumbAuthPos.nx,
+                  ny: this.thumbAuthPos.ny,
+                  verifiedAtMs: nowMs,
+                },
+                operatorFace: {
+                  bbox: candidateSubj.face.bbox,
+                  meshStrips: candidateSubj.face.meshStrips,
+                  headPose: candidateSubj.headPose,
+                  matchScore: 0,
+                },
+                operatorPose: candidateSubj.pose || null,
+                bystanders: subjects
+                  .filter((other) => other !== candidateSubj && other.face)
+                  .map((other) => ({ bbox: other.face.bbox, matchScore: 0 })),
+                rejectedHands: [],
+              });
+              return { activeHands: [], rejectedHands: [], statusText: 'All right ✓ · Starting Face ID' };
+            }
+
+            this._syncState({
+              enrolling: false,
+              enrollProgress: 0,
+              enrollPhase: 'thumb_auth',
+              thumbAuth: {
+                active: true,
+                verified: false,
+                progress: thumbProgress,
+                nx: this.thumbAuthPos.nx,
+                ny: this.thumbAuthPos.ny,
+                verifiedAtMs: 0,
+              },
               operatorFace: {
                 bbox: candidateSubj.face.bbox,
                 meshStrips: candidateSubj.face.meshStrips,
@@ -710,25 +874,31 @@ export class SubjectLockManager {
                 .map((other) => ({ bbox: other.face.bbox, matchScore: 0 })),
               rejectedHands: this.rejectedHandHistory,
             });
-            return { activeHands: [], rejectedHands: [], statusText: 'Hold 👍 to start Face ID' };
+            return {
+              activeHands: [],
+              rejectedHands: [],
+              statusText: `Step 1/2: Verify 👍 ${Math.round(thumbProgress * 100)}%`,
+            };
+          } else if (this.thumbTriggerStartMs > 0 && nowMs - this.lastThumbMs <= ENROLL_GRACE_MS) {
+            return { activeHands: [], rejectedHands: [], statusText: 'Step 1/2: Hold 👍…' };
+          } else {
+            this.thumbTriggerStartMs = 0;
+            this._syncState({
+              enrolling: false,
+              enrollProgress: 0,
+              enrollPhase: 'idle',
+              thumbAuth: inactiveThumbAuth(),
+              operatorFace: null,
+              operatorPose: null,
+              bystanders: subjects.filter((x) => x.face).map((x) => ({ bbox: x.face.bbox, matchScore: 0 })),
+              rejectedHands: this.rejectedHandHistory,
+            });
+            return {
+              activeHands: [],
+              rejectedHands: [],
+              statusText: thumbsHands.length >= 1 ? 'Face camera + hold 👍' : 'Standby (👍 Pair)',
+            };
           }
-        } else if (this.thumbTriggerStartMs > 0 && nowMs - this.lastThumbMs <= ENROLL_GRACE_MS) {
-          return { activeHands: [], rejectedHands: [], statusText: 'Hold 👍 to start Face ID' };
-        } else {
-          this.thumbTriggerStartMs = 0;
-          this._syncState({
-            enrolling: false,
-            enrollProgress: 0,
-            operatorFace: null,
-            operatorPose: null,
-            bystanders: subjects.filter((x) => x.face).map((x) => ({ bbox: x.face.bbox, matchScore: 0 })),
-            rejectedHands: this.rejectedHandHistory,
-          });
-          return {
-            activeHands: [],
-            rejectedHands: [],
-            statusText: thumbsHands.length >= 1 ? 'Face camera + show 👍' : 'Standby (👍 Face ID)',
-          };
         }
       }
 
@@ -760,6 +930,7 @@ export class SubjectLockManager {
             enrolling: false,
             enrollProgress: 1,
             justLocked: true,
+            thumbAuth: inactiveThumbAuth(),
             lockedAtMs: nowMs,
             operatorFace: {
               bbox: trackSubj.face.bbox,
@@ -785,6 +956,7 @@ export class SubjectLockManager {
         this._syncState({
           enrolling: true,
           enrollProgress: progress,
+          thumbAuth: inactiveThumbAuth(),
           operatorFace: {
             bbox: trackSubj.face.bbox,
             meshStrips: trackSubj.face.meshStrips,
@@ -812,6 +984,7 @@ export class SubjectLockManager {
         this._syncState({
           enrolling: true,
           enrollProgress: progress,
+          thumbAuth: inactiveThumbAuth(),
           operatorFace: null,
           operatorPose: this.lastOperatorPose,
         });
@@ -826,6 +999,7 @@ export class SubjectLockManager {
       this._syncState({
         enrolling: false,
         enrollProgress: 0,
+        thumbAuth: inactiveThumbAuth(),
         operatorFace: null,
         operatorPose: null,
         bystanders: subjects.filter((x) => x.face).map((x) => ({ bbox: x.face.bbox, matchScore: 0 })),
