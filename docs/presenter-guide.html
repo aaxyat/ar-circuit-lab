@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Presenter Handbook — Gesture Controlled Circuit Builder (Madan Bhandari SOST)</title>
+    <style>
+      @page {
+        size: A4;
+        margin: 10mm 12mm;
+      }
+
+      :root {
+        --ink: #0f172a;
+        --ink-muted: #334155;
+        --ink-dim: #475569;
+        --line: #cbd5e1;
+        --line-strong: #64748b;
+        --bg-soft: #f8fafc;
+        --bg-card: #ffffff;
+        --accent: #0369a1;
+        --accent-bg: #f0f9ff;
+        --emerald: #047857;
+        --emerald-bg: #ecfdf5;
+        --amber: #b45309;
+        --amber-bg: #fffbeb;
+        --red: #b91c1c;
+        --red-bg: #fef2f2;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Avenir Next', sans-serif;
+        color: var(--ink);
+        background: #e2e8f0;
+        font-size: 9.4pt;
+        line-height: 1.38;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .print-bar {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 20px;
+        background: #0f172a;
+        color: #f8fafc;
+        border-bottom: 2px solid #0284c7;
+        font-size: 13px;
+      }
+
+      .print-bar strong {
+        color: #38bdf8;
+      }
+
+      .print-btn {
+        padding: 7px 14px;
+        border-radius: 6px;
+        border: 1px solid #38bdf8;
+        background: #0284c7;
+        color: #ffffff;
+        font-weight: 700;
+        font-size: 13px;
+        cursor: pointer;
+      }
+
+      .print-btn:hover {
+        background: #0369a1;
+      }
+
+      .sheet {
+        width: 210mm;
+        margin: 14px auto;
+      }
+
+      .page {
+        background: var(--bg-card);
+        width: 210mm;
+        min-height: 277mm;
+        padding: 10mm 12mm;
+        margin-bottom: 14px;
+        box-shadow: 0 6px 24px rgba(15, 23, 42, 0.14);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .page-header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 6px;
+        border-bottom: 2px solid var(--ink);
+      }
+
+      .kicker {
+        font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+        font-size: 7.5pt;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--accent);
+        margin-bottom: 2px;
+      }
+
+      .page-header h1 {
+        font-size: 16pt;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1.12;
+        color: var(--ink);
+      }
+
+      .page-header h2 {
+        font-size: 12.5pt;
+        font-weight: 800;
+        letter-spacing: -0.015em;
+        line-height: 1.15;
+        color: var(--ink);
+      }
+
+      .page-num {
+        font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+        font-size: 7.5pt;
+        font-weight: 700;
+        color: var(--ink-dim);
+        white-space: nowrap;
+        padding: 2px 7px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: var(--bg-soft);
+      }
+
+      .meta-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .pill {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 4px;
+        border: 1px solid var(--line);
+        background: var(--bg-soft);
+        font-size: 7.8pt;
+        font-weight: 700;
+        color: var(--ink-muted);
+      }
+
+      .pill.accent {
+        background: var(--accent-bg);
+        border-color: #bae6fd;
+        color: var(--accent);
+      }
+
+      .pill.emerald {
+        background: var(--emerald-bg);
+        border-color: #a7f3d0;
+        color: var(--emerald);
+      }
+
+      .pitch-box {
+        padding: 9px 11px;
+        border-radius: 6px;
+        background: var(--accent-bg);
+        border: 1.5px solid #7dd3fc;
+        border-left: 4px solid var(--accent);
+      }
+
+      .pitch-label {
+        font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+        font-size: 7.5pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: var(--accent);
+        margin-bottom: 3px;
+      }
+
+      .pitch-quote {
+        font-size: 9.8pt;
+        font-weight: 600;
+        color: var(--ink);
+        line-height: 1.4;
+      }
+
+      .section-title {
+        font-size: 9.8pt;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: var(--ink);
+        border-left: 3px solid var(--accent);
+        padding-left: 7px;
+        margin-top: 2px;
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      .grid-3 {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 7px;
+      }
+
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 8px 9px;
+        background: var(--bg-card);
+      }
+
+      .card.soft {
+        background: var(--bg-soft);
+      }
+
+      .card.emerald {
+        background: var(--emerald-bg);
+        border-color: #a7f3d0;
+      }
+
+      .card.amber {
+        background: var(--amber-bg);
+        border-color: #fde68a;
+      }
+
+      .card.red {
+        background: var(--red-bg);
+        border-color: #fecaca;
+      }
+
+      .card h3 {
+        font-size: 9pt;
+        font-weight: 800;
+        margin-bottom: 4px;
+        color: var(--ink);
+      }
+
+      .card p,
+      .card li {
+        font-size: 8.4pt;
+        color: var(--ink-muted);
+        line-height: 1.35;
+      }
+
+      ul,
+      ol {
+        padding-left: 15px;
+      }
+
+      li + li {
+        margin-top: 2.5px;
+      }
+
+      kbd {
+        display: inline-block;
+        padding: 0.5px 5px;
+        border-radius: 3px;
+        border: 1px solid var(--line-strong);
+        background: var(--bg-soft);
+        font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+        font-size: 7.8pt;
+        font-weight: 700;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+
+      code {
+        font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+        font-size: 8pt;
+        background: var(--bg-soft);
+        padding: 1px 4px;
+        border-radius: 3px;
+        border: 1px solid var(--line);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 8.2pt;
+      }
+
+      th,
+      td {
+        border: 1px solid var(--line);
+        padding: 4px 6px;
+        text-align: left;
+        vertical-align: top;
+      }
+
+      th {
+        background: var(--bg-soft);
+        font-weight: 800;
+        color: var(--ink);
+        font-size: 7.8pt;
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+      }
+
+      tr:nth-child(even) td {
+        background: #fcfdff;
+      }
+
+      .step-badge {
+        display: inline-block;
+        font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+        font-size: 7pt;
+        font-weight: 800;
+        padding: 1px 5px;
+        border-radius: 3px;
+        background: var(--accent);
+        color: #ffffff;
+        margin-bottom: 3px;
+      }
+
+      .step-badge.ok {
+        background: var(--emerald);
+      }
+
+      .timeline-time {
+        font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+        font-weight: 800;
+        color: var(--accent);
+        white-space: nowrap;
+      }
+
+      .comp-tag {
+        display: inline-block;
+        padding: 1px 5px;
+        margin: 1px 2px 1px 0;
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        background: var(--bg-soft);
+        font-size: 7.6pt;
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      .page-footer {
+        margin-top: auto;
+        padding-top: 5px;
+        border-top: 1px solid var(--line);
+        display: flex;
+        justify-content: space-between;
+        font-size: 7.4pt;
+        color: var(--ink-dim);
+      }
+
+      @media print {
+        html,
+        body {
+          background: #ffffff;
+        }
+        .no-print {
+          display: none !important;
+        }
+        .sheet {
+          width: auto;
+          margin: 0;
+        }
+        .page {
+          width: auto;
+          min-height: 0;
+          height: 274mm;
+          padding: 0;
+          margin: 0;
+          box-shadow: none;
+          break-after: page;
+          page-break-after: always;
+        }
+        .page:last-child {
+          break-after: auto;
+          page-break-after: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="print-bar no-print">
+      <div>
+        <strong>Gesture Controlled Circuit Builder</strong> — Printable Presenter Handbook (A4 · 4 Pages)
+      </div>
+      <button class="print-btn" type="button" onclick="window.print()">Print / Save as PDF</button>
+    </div>
+
+    <main class="sheet">
+      <!-- ==================== PAGE 1 ==================== -->
+      <section class="page">
+        <header class="page-header">
+          <div>
+            <div class="kicker">Madan Bhandari School of Science and Technology (SOST)</div>
+            <h1>Gesture Controlled Circuit Builder</h1>
+          </div>
+          <span class="page-num">PAGE 1 / 4 · OVERVIEW &amp; PITCH</span>
+        </header>
+
+        <div class="meta-strip">
+          <span class="pill accent">Exhibition Presenter Handbook</span>
+          <span class="pill emerald">100% Offline (No Internet Needed)</span>
+          <span class="pill">Webcam Only — No VR or Gloves</span>
+          <span class="pill">Safe Fault Physics + 3D X-Ray</span>
+        </div>
+
+        <div class="pitch-box">
+          <div class="pitch-label">20-Second Elevator Pitch (Read to Approaching Visitors)</div>
+          <p class="pitch-quote">
+            “Welcome! Step right up and see our <strong>Gesture Controlled Circuit Builder</strong>—built from scratch by students of
+            <strong>Madan Bhandari School of Science and Technology (SOST)</strong>! Imagine a Tony Stark-style spatial hardware lab running on an ordinary laptop webcam—<strong>zero VR headsets, zero smart gloves, and zero internet</strong>. Just reach into mid-air with your bare hands to build real circuits and computer networks, pop out glowing 3D X-Ray holograms, and test dangerous short circuits safely in slow motion powered by our own custom internal Component Interaction Model!”
+          </p>
+        </div>
+
+        <div class="section-title">How to Explain the Project to Anyone (3 Visitor Levels)</div>
+
+        <div class="grid-3">
+          <div class="card soft">
+            <h3>1. Kids &amp; General Public</h3>
+            <ul>
+              <li><strong>“Iron Man Meets LEGO for Electricity”:</strong> Your webcam turns thin air into an invisible touch screen—open hand aims, closed fist grabs!</li>
+              <li><strong>Safe Slow-Motion “Boom”:</strong> Forget a resistor or short a battery and watch it heat up <code>0%→100%</code> with sparks &amp; smoke—zero burnt parts.</li>
+              <li><strong>Floating 3D X-Ray:</strong> Spread two fingers over any part to pop out a 3D hologram you can spin with a wave and peek inside with X-Ray.</li>
+              <li><strong>Sci-Fi Face Lock:</strong> Just like unlocking a phone, it locks onto <em>only you</em> so crowds walking behind can’t mess up your build!</li>
+            </ul>
+          </div>
+
+          <div class="card soft">
+            <h3>2. Parents &amp; Teachers</h3>
+            <ul>
+              <li><strong>Studio-Grade STEM Lab on Any Laptop:</strong> Real Arduinos, Raspberry Pis, sensors, and switches cost thousands and burn out. Here every student gets all 20 parts risk-free.</li>
+              <li><strong>100% Offline &amp; Private:</strong> Zero Wi-Fi, zero cloud uploads, and zero saved photos—all AI vision runs locally in RAM and wipes on switch.</li>
+              <li><strong>Real Cause &amp; Effect:</strong> Students discover <em>why</em> a 220Ω resistor saves an LED, how Ethernet loops crash networks, and how sensors trigger logic.</li>
+              <li><strong>Classroom-Ready:</strong> Ships with 5 self-checking guided missions and 14 instant demos for immediate teaching.</li>
+            </ul>
+          </div>
+
+          <div class="card soft">
+            <h3>3. Judges &amp; Engineers</h3>
+            <ul>
+              <li><strong>Zero-Lag Multi-Worker Edge AI:</strong> Dedicated Web Workers run MediaPipe <code>HandLandmarker</code>, <code>FaceLandmarker</code>, <code>PoseLandmarker Heavy</code>, <code>ImageSegmenter</code> + <code>ArcFace ResNet-50</code> (512-D on WebGPU/WASM).</li>
+              <li><strong>2-Step Biometric Crowd Guard:</strong> <code>1.15s</code> upright-thumb geometry lock prevents false triggers, followed by a 3-angle (R→C→L) Face ID sweep &amp; wrist binding.</li>
+              <li><strong>Internal Interaction Engine:</strong> Custom 60 FPS solver drives electrical loops, logic gates, thermal escalation &amp; Ethernet storms.</li>
+              <li><strong>3D &amp; Eco Engineering:</strong> Procedural Three.js PBR models with X-Ray shaders + Presence-Aware Eco-Pause (<code>0.8 Hz</code> probe, <code>0 FPS</code> camera-off cooling).</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card" style="border-color: #7dd3fc; background: #f0f9ff;">
+          <h3>Our Secret Sauce: Custom Internal Component Interaction Model</h3>
+          <p style="margin-bottom: 4px;">
+            Unlike static animations or pre-recorded videos, every wire you snap feeds our <strong>custom internal Component Interaction Model</strong>—a live rule &amp; physics engine computing how all 20 hardware and network parts talk to each other 60 times a second:
+          </p>
+          <div class="grid-2" style="gap: 6px;">
+            <div style="font-size: 8pt; color: var(--ink-muted);">
+              <strong>⚡ Electrical &amp; Thermal Physics:</strong> Traces closed DC loops, polarity (+/-), resistor current limiting, 18V multi-source overvoltage, and gradual thermal stress (<code>0%→100%</code>).
+            </div>
+            <div style="font-size: 8pt; color: var(--ink-muted);">
+              <strong>🧠 Digital Logic &amp; Sensors:</strong> Live Boolean gates (<code>AND/OR/NOT/XOR</code>), sensor-to-Arduino triggers (<code>Temp/PIR</code>), NPN transistor switching &amp; Raspberry Pi GPIO.
+            </div>
+            <div style="font-size: 8pt; color: var(--ink-muted);">
+              <strong>🌐 Network Topology &amp; Storms:</strong> Strict Ethernet domain isolation, bidirectional packet routing (<code>PC ↔ Switch ↔ Router ↔ Cloud</code>), and loop Broadcast Storms.
+            </div>
+            <div style="font-size: 8pt; color: var(--ink-muted);">
+              <strong>🧊 Live 3D Internal Cutaways:</strong> Three.js PBR models react to live power/fault stress and switch into internal <strong>X-Ray</strong> views of coils, chips, and rotors.
+            </div>
+          </div>
+        </div>
+
+        <div class="section-title">Everyday Analogies That Always Click</div>
+        <div class="grid-2">
+          <div class="card emerald">
+            <h3>Why Use a Resistor? (LED Blowout Demo <kbd>4</kbd>)</h3>
+            <p>
+              “Think of 9V battery power like a firehose, and an LED like a delicate glass cup. Plug them straight together and it shatters! A <strong>220Ω Resistor</strong> acts like a narrow nozzle so the LED glows brightly and safely.”
+            </p>
+          </div>
+          <div class="card amber">
+            <h3>What Is a Broadcast Storm? (LAN Loop Demo <kbd>6</kbd>)</h3>
+            <p>
+              “Imagine two people repeating every sentence they hear back to each other forever—nobody else can speak! Loop a network cable back into a Switch and packets echo endlessly, crashing the whole network.”
+            </p>
+          </div>
+        </div>
+
+        <footer class="page-footer">
+          <span>Gesture Controlled Circuit Builder · Madan Bhandari School of Science and Technology (SOST)</span>
+          <span>100% Offline Exhibition Build</span>
+        </footer>
+      </section>
+
+      <!-- ==================== PAGE 2 ==================== -->
+      <section class="page">
+        <header class="page-header">
+          <div>
+            <div class="kicker">Madan Bhandari School of Science and Technology (SOST)</div>
+            <h2>2-Step Biometric Pairing &amp; 3-Minute Live Demo Script</h2>
+          </div>
+          <span class="page-num">PAGE 2 / 4 · PAIRING &amp; SCRIPT</span>
+        </header>
+
+        <div class="section-title">How the 2-Step Pairing Works (Prevents Accidental Triggers)</div>
+        <div class="grid-3">
+          <div class="card">
+            <span class="step-badge">STEP 1A · HOLD 👍 (1.15s)</span>
+            <h3>Thumb Authentication</h3>
+            <p>
+              Face the camera and hold <strong>one upright thumbs-up 👍</strong> steady for ~1.15 seconds. <strong>Two concentric circles</strong> spin tightly around your thumb (closed fists are ignored). Drop your thumb early to cancel anytime.
+            </p>
+          </div>
+          <div class="card emerald">
+            <span class="step-badge ok">STEP 1B · ALL RIGHT ✓ (0.75s)</span>
+            <h3>Thumb Verified!</h3>
+            <p>
+              At 100%, both rings flash green with a checkmark and <strong>“✓ ALL RIGHT · STARTING FACE ID”</strong> plus a chime. <strong>You can lower your hand now</strong>—the camera automatically begins Step 2.
+            </p>
+          </div>
+          <div class="card">
+            <span class="step-badge">STEP 2 · FACE ID (RIGHT → LEFT)</span>
+            <h3>3-Angle Face &amp; Wrist Lock</h3>
+            <p>
+              Turn your head gently <strong>Right → Center → Left</strong> as the arrows cue you. Once all 3 zones lock, shockwave rings bind <code>OP-01</code> and tether your left &amp; right wrists. Bystanders show <code>GUEST // IGNORED</code>!
+            </p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card soft">
+            <h3>Passing Control to a Visitor (1-Click Handoff)</h3>
+            <p>
+              When an operator is locked, a compact <strong><code>↺ Switch Operator [L]</code></strong> pill sits right next to the top status banner. Click it—or press <kbd>L</kbd>—to immediately release your Face ID so the next visitor can step up and pair as <code>OP-02</code>!
+            </p>
+          </div>
+          <div class="card soft">
+            <h3>Turn-Away-to-Talk Presenter Shield</h3>
+            <p>
+              While explaining to spectators beside the booth, turn your head more than <code>32°</code> away from the screen. An amber <strong><code>⏸ GESTURES PAUSED</code></strong> ring freezes the circuit so accidental hand gestures while talking won’t move wires.
+            </p>
+          </div>
+        </div>
+
+        <div class="section-title">Recommended 3-Minute Booth Demo Script</div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 13%;">Time</th>
+              <th style="width: 24%;">Action / Key</th>
+              <th style="width: 63%;">What to Show &amp; Say Out Loud</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="timeline-time">0:00 – 0:35</td>
+              <td>Pair with <strong>👍 → Face ID</strong><br />Invite a friend beside you</td>
+              <td>
+                <strong>Demonstrate Sci-Fi Crowd Guard:</strong> “Watch this—no VR headset, no gloves, no internet!” Hold 👍 to spin the dual thumb circles until <em>All Right ✓</em>, then sweep Right → Left. Have a friend wave beside you—point out the <code>GUEST // IGNORED</code> lockouts proving only YOU have control.
+              </td>
+            </tr>
+            <tr>
+              <td class="timeline-time">0:35 – 1:15</td>
+              <td>Press <kbd>1</kbd> (<strong>Smart Fan</strong>)<br />Grab or click Temp Sensor</td>
+              <td>
+                <strong>Live Internal Interaction Model:</strong> “Our internal component interaction model connects a 9V battery, Temperature Sensor, Arduino, and DC Motor live.” Toggle the sensor between <code>38°C hot</code> and <code>22°C norm</code>—watch golden current beads race and the fan spin instantly!
+              </td>
+            </tr>
+            <tr>
+              <td class="timeline-time">1:15 – 1:55</td>
+              <td>Two fingers <kbd>☝️☝️</kbd> spread<br />(or click <code>⤢ 3D</code> / <kbd>H</kbd>)</td>
+              <td>
+                <strong>Showstopper — 3D Hologram &amp; X-Ray:</strong> Pop out the Arduino or DC Motor into mid-air 3D! Air-flick to spin it, tilt your head to show live head-parallax, click <strong>X-Ray</strong> to reveal the internal copper coils &amp; chips, then bring fingers together or press <kbd>Esc</kbd>.
+              </td>
+            </tr>
+            <tr>
+              <td class="timeline-time">1:55 – 2:30</td>
+              <td>Press <kbd>4</kbd> (<strong>Blown LED</strong>)<br />then <kbd>5</kbd> (<strong>Battery Short</strong>)</td>
+              <td>
+                <strong>Safe Fault Physics &amp; Rescue:</strong> On <kbd>4</kbd>, our interaction model calculates real overcurrent heating <code>0%→100%</code>—flashing the red screen edge with sparks &amp; smoke without burning a single real part! Click <strong>Cut fault wires</strong>, or press <kbd>5</kbd> and flip the button before 100% to save the battery.
+              </td>
+            </tr>
+            <tr>
+              <td class="timeline-time">2:30 – 3:00</td>
+              <td>Press <kbd>3</kbd> (<strong>Mini LAN</strong>)<br />then <kbd>6</kbd> (<strong>Broadcast Storm</strong>)</td>
+              <td>
+                <strong>Networking Mode &amp; Visitor Try-It:</strong> On <kbd>3</kbd>, show blue/amber internet packets flowing from Cloud Server → Router → Switch → PC &amp; Raspberry Pi. Press <kbd>6</kbd>, pinch/click the P3–P4 loop cable midpoint to heal the storm, then hit <kbd>L</kbd> to let the visitor try!
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="card emerald">
+          <h3>Quick Crowd-Pleaser Challenge for Kids / Visitors</h3>
+          <p>
+            After pressing <kbd>L</kbd> so the visitor pairs their own face: ask them to press <kbd>4</kbd> (<strong>Blown LED</strong>), delete the red hot wire by pinching its middle dot (or right-clicking it), and use their fist to wire <strong>Battery + → Resistor → LED +</strong>. When the LED lights green without exploding, celebrate and show them the <code>⤢ 3D</code> X-Ray view!
+          </p>
+        </div>
+
+        <footer class="page-footer">
+          <span>Gesture Controlled Circuit Builder · Madan Bhandari School of Science and Technology (SOST)</span>
+          <span>Tip: Press 1–6 anytime to jump demos</span>
+        </footer>
+      </section>
+
+      <!-- ==================== PAGE 3 ==================== -->
+      <section class="page">
+        <header class="page-header">
+          <div>
+            <div class="kicker">Madan Bhandari School of Science and Technology (SOST)</div>
+            <h2>Complete Controls, Components &amp; Presets Cheat Sheet</h2>
+          </div>
+          <span class="page-num">PAGE 3 / 4 · CHEAT SHEET</span>
+        </header>
+
+        <div class="grid-2">
+          <div>
+            <div class="section-title" style="margin-bottom: 5px;">Hand Gesture Controls</div>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width: 30%;">Gesture</th>
+                  <th style="width: 70%;">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Hold 👍 (1.15s)</strong></td>
+                  <td>Step 1 thumb circles → “All Right ✓” → Step 2 Face ID sweep</td>
+                </tr>
+                <tr>
+                  <td><strong>Open Hand (✋)</strong></td>
+                  <td>Aim cursor; hover <code>▲/▼</code> in tray to scroll; click buttons/sensors</td>
+                </tr>
+                <tr>
+                  <td><strong>Closed Fist (✊)</strong></td>
+                  <td>Grab &amp; drag part; pull wire from pin; pinch wire midpoint to cut; drag part to bottom-left Trash to delete</td>
+                </tr>
+                <tr>
+                  <td><strong>Dual Fists (✊+✊)</strong></td>
+                  <td>Pull two wires simultaneously and touch fists mid-air to weld</td>
+                </tr>
+                <tr>
+                  <td><strong>Two Index (☝️☝️)</strong></td>
+                  <td>Spread over part to open 3D Hologram; move apart/together to zoom &amp; close; tilt angle to roll</td>
+                </tr>
+                <tr>
+                  <td><strong>Open Wave (👋)</strong></td>
+                  <td>Swipe across stage inside 3D Hologram to air-flick &amp; spin</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div>
+            <div class="section-title" style="margin-bottom: 5px;">Keyboard &amp; Mouse Shortcuts</div>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width: 28%;">Shortcut</th>
+                  <th style="width: 72%;">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><kbd>1</kbd> – <kbd>6</kbd></td>
+                  <td>Jump to showcase preset (1 Smart Fan, 2 Protected LED, 3 Mini LAN, 4 Blown LED, 5 Battery Short, 6 Broadcast Storm)</td>
+                </tr>
+                <tr>
+                  <td><kbd>F</kbd></td>
+                  <td>Toggle Fullscreen presentation mode</td>
+                </tr>
+                <tr>
+                  <td><kbd>L</kbd></td>
+                  <td>Switch Operator (unlock Face ID for next visitor)</td>
+                </tr>
+                <tr>
+                  <td><kbd>P</kbd></td>
+                  <td>Pause Lab &amp; power off camera completely to cool laptop</td>
+                </tr>
+                <tr>
+                  <td><kbd>H</kbd> / Double-click</td>
+                  <td>Open / close 3D Hologram for hovered component</td>
+                </tr>
+                <tr>
+                  <td><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd> / <kbd>R</kbd></td>
+                  <td>Zoom in / out / reset view (or reset 3D rotation)</td>
+                </tr>
+                <tr>
+                  <td><kbd>Esc</kbd> / Right-click</td>
+                  <td>Close Hologram or Settings / Right-click wire to delete</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="section-title">All 20 Hardware &amp; Networking Components</div>
+        <div class="grid-3">
+          <div class="card soft">
+            <h3>Electronics (9)</h3>
+            <div>
+              <span class="comp-tag">9V Battery</span>
+              <span class="comp-tag">Solar Panel</span>
+              <span class="comp-tag">Arduino Uno</span>
+              <span class="comp-tag">Raspberry Pi</span>
+              <span class="comp-tag">AND Gate</span>
+              <span class="comp-tag">OR Gate</span>
+              <span class="comp-tag">NOT Gate</span>
+              <span class="comp-tag">XOR Gate</span>
+              <span class="comp-tag">NPN Transistor</span>
+            </div>
+          </div>
+          <div class="card soft">
+            <h3>Components &amp; Sensors (7)</h3>
+            <div>
+              <span class="comp-tag">Push Button</span>
+              <span class="comp-tag">PIR Motion Sensor</span>
+              <span class="comp-tag">Temp Sensor</span>
+              <span class="comp-tag">Resistor (220Ω)</span>
+              <span class="comp-tag">LED Bulb</span>
+              <span class="comp-tag">DC Motor / Fan</span>
+              <span class="comp-tag">Piezo Buzzer</span>
+            </div>
+          </div>
+          <div class="card soft">
+            <h3>Networking (4)</h3>
+            <div>
+              <span class="comp-tag">Wi-Fi Router</span>
+              <span class="comp-tag">Network Switch</span>
+              <span class="comp-tag">Desktop PC</span>
+              <span class="comp-tag">Cloud Server</span>
+            </div>
+            <p style="margin-top: 4px; font-size: 7.6pt;">
+              <em>Domain Rule:</em> Ethernet ports (RJ45) only connect to Ethernet ports—electrical pins cannot plug into data jacks!
+            </p>
+          </div>
+        </div>
+
+        <div class="section-title">All 14 Built-In Presets (+ 5 Guided Challenges in “Guide”)</div>
+        <div class="grid-2">
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 38%;">Working Demos (8)</th>
+                <th>Key Teaching Point</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>1. Smart Fan Circuit</strong> <kbd>1</kbd></td><td>Temp Sensor triggers Arduino → spins DC Fan</td></tr>
+              <tr><td><strong>2. Protected LED</strong> <kbd>2</kbd></td><td>Push Button + 220Ω Resistor keeps LED safe</td></tr>
+              <tr><td><strong>3. Mini Office LAN</strong> <kbd>3</kbd></td><td>Bidirectional packets: Cloud ↔ Router ↔ Switch ↔ PC/Pi</td></tr>
+              <tr><td><strong>4. Motion Alarm</strong></td><td>Wave open palm over PIR sensor → Piezo Buzzer sounds</td></tr>
+              <tr><td><strong>5. Solar-Powered Fan</strong></td><td>Toggle Solar Panel between <em>Sun</em> and <em>Shade</em></td></tr>
+              <tr><td><strong>6. Smart Pi IoT Station</strong></td><td>Pi lights GPIO LED &amp; streams telemetry to Cloud</td></tr>
+              <tr><td><strong>7. Two-Key AND Lock</strong></td><td>Both Push Buttons must be ON for AND Gate = 1</td></tr>
+              <tr><td><strong>8. Transistor Fan Switch</strong></td><td>Small Base signal switches larger Collector→Emitter fan load</td></tr>
+            </tbody>
+          </table>
+
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 38%;">Failure Demos (6)</th>
+                <th>How to Trigger / Fix Live</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>9. Blown LED</strong> <kbd>4</kbd></td><td>No resistor → overheats in 3s; rewire through 220Ω</td></tr>
+              <tr><td><strong>10. Battery Short</strong> <kbd>5</kbd></td><td>Direct + to − loop; flip Push Button before 100%</td></tr>
+              <tr><td><strong>11. Broadcast Storm</strong> <kbd>6</kbd></td><td>Switch P3–P4 self-loop; cut midpoint to restore Link Up</td></tr>
+              <tr><td><strong>12. Reverse Polarity LED</strong></td><td>Battery + wired to LED −; swap polarity + add resistor</td></tr>
+              <tr><td><strong>13. Motor Overvoltage</strong></td><td>Battery + Solar = 18V! Shade Solar Panel to save motor</td></tr>
+              <tr><td><strong>14. Dual-Link LAN Loop</strong></td><td>Router LAN1 &amp; LAN2 both go to Switch; cut 1 redundant cable</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <footer class="page-footer">
+          <span>Gesture Controlled Circuit Builder · Madan Bhandari School of Science and Technology (SOST)</span>
+          <span>5 Guided Missions available via top “Guide” button</span>
+        </footer>
+      </section>
+
+      <!-- ==================== PAGE 4 ==================== -->
+      <section class="page">
+        <header class="page-header">
+          <div>
+            <div class="kicker">Madan Bhandari School of Science and Technology (SOST)</div>
+            <h2>Booth Setup, Laptop Cooling, Troubleshooting &amp; Judge Q&amp;A</h2>
+          </div>
+          <span class="page-num">PAGE 4 / 4 · OPS &amp; Q&amp;A</span>
+        </header>
+
+        <div class="grid-2">
+          <div class="card soft">
+            <h3>Pre-Flight Booth Checklist (Before Visitors Arrive)</h3>
+            <ol>
+              <li>Run <code>npm run preview</code> (runs <strong>100% offline</strong> with local WASM &amp; ONNX models—Wi-Fi can stay OFF).</li>
+              <li>Ensure <strong>Daylight Light Theme (☀️)</strong> is active on bright rooms/projectors.</li>
+              <li>Open <strong>Settings</strong> → turn on <strong>Projector large labels</strong> if spectators stand 15+ ft back.</li>
+              <li>In Mirror AR, leave <strong>Bright-room AR contrast veil</strong> ON so wires pop cleanly over busy booth backgrounds.</li>
+              <li>Press <kbd>F</kbd> for clean <strong>Fullscreen</strong> mode.</li>
+            </ol>
+          </div>
+
+          <div class="card emerald">
+            <h3>Laptop Cooling &amp; Battery Saver System</h3>
+            <ul>
+              <li><strong>Auto Eco-Pause (15s default):</strong> If no person is seen for 15s, heavy ML (hand, pose, segmenter, ArcFace) &amp; 60 FPS rendering stop, Web Audio suspends, and a tiny <code>0.8 Hz</code> probe wakes instantly when a visitor walks up.</li>
+              <li><strong>Manual Pause (<kbd>⏸</kbd> / <kbd>P</kbd>):</strong> Turns off the physical webcam &amp; drops loop to <strong>0 FPS</strong>—use between talks to keep the laptop ice-cold.</li>
+              <li><strong>Deep Camera Sleep (2 min):</strong> Powers down webcam after 2 min of empty booth; click Wake to resume.</li>
+              <li><strong>Low-End Profile:</strong> In Settings, switch to <em>Low-End</em> if battery drops below 20% for <code>1×</code> DPR &amp; zero blur.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="section-title">Instant Live Troubleshooting</div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 28%;">Symptom</th>
+              <th style="width: 72%;">Quick Fix in 5 Seconds</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Circles don’t start on 👍</strong></td>
+              <td>Make sure fingers are curled into a real fist (sideways fists are ignored), thumb points straight up, and your face is visible in frame.</td>
+            </tr>
+            <tr>
+              <td><strong>Someone else is locked</strong></td>
+              <td>Click the <strong><code>↺ Switch Operator [L]</code></strong> pill next to the top banner (or press <kbd>L</kbd>), then re-pair your thumb + face.</td>
+            </tr>
+            <tr>
+              <td><strong>Screen looks stuck / amber ring</strong></td>
+              <td>Look directly at the webcam—the <em>Turn-Away Pause</em> shield activates whenever your head turns <code>&gt;32°</code> toward the crowd.</td>
+            </tr>
+            <tr>
+              <td><strong>Wires hard to see on projector</strong></td>
+              <td>Confirm ☀️ <strong>Daylight Light</strong> theme is on, enable <strong>Projector large labels</strong> in Settings, or switch from Mirror AR to <strong>Workbench</strong>.</td>
+            </tr>
+            <tr>
+              <td><strong>Fault alarm is loud / distracting</strong></td>
+              <td>Click <strong><code>🔊</code></strong> in the top bar to mute audio, or click <strong>Cut fault wires</strong> on the red alert banner.</td>
+            </tr>
+            <tr>
+              <td><strong>Webcam frozen or low light</strong></td>
+              <td>Press <kbd>P</kbd> twice to restart the webcam stream cleanly, or click <strong>Settings → Operator Recognition → Off</strong> for mouse/hands-only fallback.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="section-title">Top 6 Visitor &amp; Judge Questions (Ready Answers)</div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>1. “Does this upload my face or need Wi-Fi?”</h3>
+            <p><strong>No—zero internet and zero saved photos.</strong> All 4 AI models (Hand, Face, Pose, Segmentation) and ArcFace run locally on this laptop in temporary RAM and reset when switching visitors.</p>
+          </div>
+          <div class="card">
+            <h3>2. “Do you need VR headsets or special gloves?”</h3>
+            <p><strong>No—just a standard built-in webcam.</strong> Any laptop camera works, making it deployable immediately in schools without expensive hardware.</p>
+          </div>
+          <div class="card">
+            <h3>3. “How does it stop crowds from interfering?”</h3>
+            <p>Our <strong>2-Step Pairing + Pose Fusion</strong> binds the operator’s 512-D facial embedding to their left/right wrists. Any other hands are blocked and marked <code>IGNORED</code>.</p>
+          </div>
+          <div class="card">
+            <h3>4. “Is this pre-recorded or real simulation?”</h3>
+            <p><strong>100% real-time via our internal Component Interaction Model.</strong> Every wire change recalculates closed electrical loops, logic gates, thermal stress, and Ethernet topologies across all 20 parts at 60 FPS—zero canned videos.</p>
+          </div>
+          <div class="card">
+            <h3>5. “Why build both circuits and networking together?”</h3>
+            <p>Modern IoT devices (like Raspberry Pi &amp; Wi-Fi routers) combine power circuits and data networks. Domain isolation lets students explore both safely in one lab.</p>
+          </div>
+          <div class="card">
+            <h3>6. “Who built this project?”</h3>
+            <p>Designed and developed by students of <strong>Madan Bhandari School of Science and Technology (SOST)</strong> to make hands-on STEM and electronics education safe, affordable, and interactive.</p>
+          </div>
+        </div>
+
+        <footer class="page-footer">
+          <span>Gesture Controlled Circuit Builder · Madan Bhandari School of Science and Technology (SOST)</span>
+          <span>Have a great exhibition!</span>
+        </footer>
+      </section>
+    </main>
+  </body>
+</html>

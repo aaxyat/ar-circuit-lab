@@ -65,6 +65,13 @@ Presented by the students of **Madan Bhandari School of Science and Technology (
 | **Presentation & Theme** | — | Click `⛶` or press `F` (Fullscreen); click `☀️` / `🌙` (Theme); click `⏸` or press `P` (Eco Pause) |
 | **Presenter Showcase Hotkeys** | — | Press `1`–`6` (`Smart Fan`, `Protected LED`, `Mini LAN`, `Blown LED`, `Battery Short`, `Broadcast Storm`) |
 
+## Exhibition Presenter Handbook
+
+Printable 4-page A4 guide for booth presenters (layman-friendly analogies, 2-step pairing script, 3-minute live demo flow, internal Component Interaction Model overview, troubleshooting & judge Q&A):
+
+- **Print-ready PDF:** [Gesture-Controlled-Circuit-Builder-Presenter-Guide.pdf](docs/Gesture-Controlled-Circuit-Builder-Presenter-Guide.pdf)
+- **Interactive Print HTML:** [presenter-guide.html](docs/presenter-guide.html)
+
 ## Getting Started
 
 ```bash
