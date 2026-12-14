@@ -1,3 +1,4 @@
+import { PRESENTER_HOTKEYS } from '../config/presets.js';
 import {
   HUD_HEIGHT,
   TRAY_WIDTH,
@@ -44,6 +45,9 @@ export function createHudBindings({
   const alertBanner = document.getElementById('alert-banner');
   const alertMessage = document.getElementById('alert-message');
   const btnCutFaults = document.getElementById('btn-cut-faults');
+  const faultVignette = document.getElementById('fault-vignette');
+  const gestureLegend = document.getElementById('gesture-legend');
+  const gestureLegendToggle = document.getElementById('gesture-legend-toggle');
   const loadingOverlay = document.getElementById('loading-overlay');
   const loadingStatus = document.getElementById('loading-status');
   const btnMouseOnly = document.getElementById('btn-mouse-only');
@@ -179,6 +183,7 @@ export function createHudBindings({
     if (hudCache.alertVisible !== hasAlerts) {
       hudCache.alertVisible = hasAlerts;
       alertBanner.classList.toggle('hidden', !hasAlerts);
+      faultVignette?.classList.toggle('active', hasAlerts);
     }
     if (hasAlerts) {
       let maxStress = 0;
@@ -257,6 +262,40 @@ export function createHudBindings({
     }
   }
 
+  function getLeftSafeInset() {
+    let inset = guide.getSafeLeftInset();
+    if (
+      gestureLegend &&
+      !gestureLegend.classList.contains('collapsed') &&
+      !gestureLegend.classList.contains('hidden')
+    ) {
+      const rect = gestureLegend.getBoundingClientRect();
+      const right = rect && rect.width > 0 ? rect.right : 300;
+      inset = Math.max(inset, Math.ceil(right) + 16);
+    }
+    return inset;
+  }
+
+  function activatePreset(key) {
+    if (!key) return;
+    audio.unlock();
+    const loaded = loadPreset(key, state.width, state.height, { leftInset: getLeftSafeInset() });
+    if (!loaded) return;
+    presetSelect.value = key;
+    guide.setPresetTip(key);
+    audio.playSnapClick();
+  }
+
+  function setLegendCollapsed(collapsed) {
+    if (!gestureLegend || !gestureLegendToggle) return;
+    gestureLegend.classList.toggle('collapsed', collapsed);
+    gestureLegendToggle.textContent = collapsed ? 'Show' : 'Hide';
+    gestureLegendToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    gestureLegendToggle.title = collapsed
+      ? 'Expand visitor gesture guide'
+      : 'Collapse visitor gesture guide';
+  }
+
   function bindAll() {
     btnModeWorkbench.addEventListener('click', () => {
       audio.unlock();
@@ -277,13 +316,22 @@ export function createHudBindings({
     });
 
     presetSelect.addEventListener('change', (e) => {
+      activatePreset(e.target.value);
+    });
+
+    gestureLegendToggle?.addEventListener('click', (e) => {
+      e.stopPropagation();
       audio.unlock();
-      const key = e.target.value;
-      if (key) {
-        loadPreset(key, state.width, state.height, { leftInset: guide.getSafeLeftInset() });
-        guide.setPresetTip(key);
-        audio.playSnapClick();
-      }
+      const nextCollapsed = !gestureLegend.classList.contains('collapsed');
+      setLegendCollapsed(nextCollapsed);
+      audio.playToggleClick(!nextCollapsed);
+    });
+
+    gestureLegend?.addEventListener('click', () => {
+      if (!gestureLegend.classList.contains('collapsed')) return;
+      audio.unlock();
+      setLegendCollapsed(false);
+      audio.playToggleClick(true);
     });
 
     btnClear.addEventListener('click', () => {
@@ -397,7 +445,14 @@ export function createHudBindings({
         return;
       }
       if (e.key === 'Shift') hologramCtrl.setShiftHeld(true);
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+      if (
+        e.target &&
+        (e.target.tagName === 'INPUT' ||
+          e.target.tagName === 'SELECT' ||
+          e.target.tagName === 'TEXTAREA')
+      ) {
+        return;
+      }
       if (e.key === 'Escape') {
         if (state.hologram.active && !state.hologram.closing) {
           hologramCtrl.closeHologram();
@@ -451,6 +506,11 @@ export function createHudBindings({
         }
         return;
       }
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && PRESENTER_HOTKEYS[e.key]) {
+        e.preventDefault();
+        activatePreset(PRESENTER_HOTKEYS[e.key]);
+        return;
+      }
       const center = getWorkspaceCenter(state);
       if (e.key === '+' || e.key === '=') {
         zoomAtPoint(state.camera.zoom + 0.15, center.x, center.y);
@@ -495,6 +555,7 @@ export function createHudBindings({
     updateHudDom,
     syncBodyClasses,
     markUserActivity,
+    getLeftSafeInset,
     getLastActivityMs: () => lastActivityMs,
     setLastActivityMs: (ms) => {
       lastActivityMs = ms;

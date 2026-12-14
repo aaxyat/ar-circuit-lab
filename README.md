@@ -28,8 +28,8 @@
   - Multi-angle offline biometric lock powered by `FaceLandmarker`, `PoseLandmarker Heavy`, `ImageSegmenter`, and `ArcFace ResNet-50` (`onnxruntime-web` WebGPU/WASM in `public/mediapipe/subjectWorker.js`) — show 👍 briefly, turn right, sweep through center, then turn left to bind `OP-01` + wrists.
   - Includes **Bystander Shield** (`GUEST // IGNORED` brackets & rejected-hand ripples), **Turn Away to Pause** (`> 32°` yaw freeze when addressing an audience), **3D Hologram Head Parallax**, **AR Subject Focus Dimmer**, and a 1-click **`Switch Operator [L]`** visitor handoff pill right next to the status banner.
 - **Daylight Projector Light Theme & Presentation Controls**:
-  - High-contrast **Daylight Light** (`☀️`) default theme engineered for bright rooms and low-contrast projectors (white-haloed wires & labels, crisp fault banners, bright 3D studio view) with a instant `☀️` / `🌙` **Dark Studio** toggle in the top bar and Settings.
-  - 1-click **Fullscreen Presentation Mode (`F`)** and optional **Projector Large Labels** toggle in Settings (`14px` bold component titles, `12px` pin labels, `4.5px` wire traces) for spectators standing at the back of a room.
+  - High-contrast **Daylight Light** (`☀️`) default theme engineered for bright rooms and low-contrast projectors (white-haloed wires & labels, crisp fault banners, bright 3D studio view) with an instant `☀️` / `🌙` **Dark Studio** toggle in the top bar and Settings.
+  - 1-click **Fullscreen Presentation Mode (`F`)**, optional **Projector Large Labels** toggle (`14px` bold titles, `12px` pin labels, `4.5px` wire traces), **Bright-Room AR Contrast Veil** (`rgba(255, 255, 255, 0.28)` tint in Mirror AR + Light Mode), **Screen-Edge Fault Vignette Flash**, and a **Collapsible Visitor Gesture Legend Card** for booth guests.
 - **System & Quality Settings Panel**:
   - Switch live between **High-End** (`2.0×` Retina canvas & 3D DPR, `1080p` AR feed, `30 Hz` `480p` tracking, luminous glows & LED bloom, frosted glass HUD, hologram scanlines, biometric Face ID) and **Low-End** (`1.0×` DPR, `720p` native video, `20 Hz` `256p` worker tracking, zero blur/glow for smooth 60 FPS on integrated laptop GPUs), or customize individual toggles and sliders (saved in `localStorage`).
 - **20 Interactive Hardware & Networking Components** across 3 categories:
@@ -63,6 +63,7 @@
 | **Close Hologram** | Bring 2 hands together (pinch in at low zoom or wide open hands) | `Escape`, `H`, or **Close Hologram [X]** |
 | **Face ID / Switch Operator** | Show 👍 briefly, turn Right → Left | Click **`Switch Operator [L]`** pill or press `L` |
 | **Presentation & Theme** | — | Click `⛶` or press `F` (Fullscreen); click `☀️` / `🌙` (Theme) |
+| **Presenter Showcase Hotkeys** | — | Press `1`–`6` (`Smart Fan`, `Protected LED`, `Mini LAN`, `Blown LED`, `Battery Short`, `Broadcast Storm`) |
 
 ## Getting Started
 

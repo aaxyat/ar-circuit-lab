@@ -23,13 +23,13 @@
 
 ## P1 — Exhibition Crowd-Pleasers
 
-- [ ] **Direct Presenter Hotkeys (`1`–`6`)**  
+- [x] **Direct Presenter Hotkeys (`1`–`6`)**  
   - Instant keyboard shortcuts to jump between showcase presets (`Smart Fan`, `Protected LED`, `Mini Office LAN`, `Blown LED Fault`, `Battery Short`, `Broadcast Storm`) during talks without opening dropdown menus.
-- [ ] **Screen-Edge Fault Vignette Flash**  
+- [x] **Screen-Edge Fault Vignette Flash**  
   - Pulse a subtle high-visibility crimson border around the workspace during **Short Circuit**, **Overload**, or **Broadcast Storm** so spectators notice failures immediately in bright daylight rooms.
-- [ ] **Bright-Room AR Contrast Veil**  
+- [x] **Bright-Room AR Contrast Veil**  
   - Optional crisp translucent white sheet tint (`rgba(255, 255, 255, 0.28)`) over the live camera feed in Mirror AR + Light Mode so dark/colored wires remain effortless to read against noisy booth backgrounds.
-- [ ] **Collapsible Visitor Gesture Legend Card**  
+- [x] **Collapsible Visitor Gesture Legend Card**  
   - Big visual gesture cheat-sheet (`👍 Scan Face ID`, `✊ Pinch & Drag`, `☝️☝️ Spread for 3D Hologram`) that visitors waiting in line can glance at before stepping up.
 
 ---

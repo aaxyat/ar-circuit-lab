@@ -25,6 +25,7 @@ export const SYSTEM_PROFILES = {
     autoRotateHolo: true,
     theme: 'light',
     largeLabels: false,
+    arContrastVeil: true,
     arBrightness: 0.9,
     handSmoothing: 0.5,
     crowdMinHandSize: 0.07,
@@ -53,6 +54,7 @@ export const SYSTEM_PROFILES = {
     autoRotateHolo: true,
     theme: 'light',
     largeLabels: false,
+    arContrastVeil: true,
     arBrightness: 0.9,
     handSmoothing: 0.5,
     crowdMinHandSize: 0.07,
@@ -98,6 +100,7 @@ export function createDefaultSettings(profile = 'high') {
     profile: key,
     theme: base.theme,
     largeLabels: base.largeLabels,
+    arContrastVeil: base.arContrastVeil,
     cameraRes: base.cameraRes,
     trackingRateHz: base.trackingRateHz,
     trackingInputWidth: base.trackingInputWidth,
@@ -167,6 +170,7 @@ function sanitizeSettings(raw) {
   if (typeof raw.autoRotateHolo === 'boolean') clean.autoRotateHolo = raw.autoRotateHolo;
   if (ALLOWED_THEMES.has(raw.theme)) clean.theme = raw.theme;
   if (typeof raw.largeLabels === 'boolean') clean.largeLabels = raw.largeLabels;
+  if (typeof raw.arContrastVeil === 'boolean') clean.arContrastVeil = raw.arContrastVeil;
 
   if (typeof raw.arBrightness === 'number' && Number.isFinite(raw.arBrightness)) {
     clean.arBrightness = Math.max(0.35, Math.min(1.0, raw.arBrightness));

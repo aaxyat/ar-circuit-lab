@@ -10,6 +10,18 @@ export function drawBackground(ctx, state) {
 
   drawArSubjectFocus(ctx, state);
 
+  if (
+    state.viewMode === 'ar' &&
+    state.tracker.cameraActive &&
+    theme.isLight &&
+    state.settings?.arContrastVeil
+  ) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
+
   if (state.settings?.showGrid === false) {
     return;
   }

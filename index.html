@@ -16,6 +16,7 @@
     <div id="holo-backdrop" class="holo-backdrop" aria-hidden="true"></div>
     <canvas id="holo-3d-canvas" aria-hidden="true"></canvas>
     <canvas id="lab-canvas"></canvas>
+    <div id="fault-vignette" class="fault-vignette" aria-hidden="true"></div>
 
     <header id="hud-top">
       <div class="hud-brand">
@@ -129,6 +130,44 @@
       </div>
     </aside>
 
+    <aside id="gesture-legend" class="gesture-legend" aria-label="Visitor gesture guide">
+      <div class="gesture-legend-head">
+        <span class="gesture-legend-title">✋ Visitor Gestures</span>
+        <button
+          id="gesture-legend-toggle"
+          class="guide-hide"
+          type="button"
+          aria-expanded="true"
+          title="Collapse visitor gesture guide"
+        >
+          Hide
+        </button>
+      </div>
+      <div id="gesture-legend-body" class="gesture-legend-body">
+        <div class="gesture-legend-row">
+          <span class="gesture-legend-icon" aria-hidden="true">👍</span>
+          <div class="gesture-legend-copy">
+            <strong>Scan Face ID</strong>
+            <span>Thumbs-up, turn Right → Left</span>
+          </div>
+        </div>
+        <div class="gesture-legend-row">
+          <span class="gesture-legend-icon" aria-hidden="true">✊</span>
+          <div class="gesture-legend-copy">
+            <strong>Pinch &amp; Drag</strong>
+            <span>Close fist to grab parts &amp; wire pins</span>
+          </div>
+        </div>
+        <div class="gesture-legend-row">
+          <span class="gesture-legend-icon gesture-legend-icon-wide" aria-hidden="true">☝️☝️</span>
+          <div class="gesture-legend-copy">
+            <strong>3D Hologram</strong>
+            <span>Spread 2 fingers over a part</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
     <aside id="settings-panel" class="settings-panel hidden" aria-label="System &amp; quality settings">
       <div class="settings-head">
         <div class="settings-head-left">
@@ -165,6 +204,12 @@
           <label class="setting-toggle" for="set-large-labels">
             <span>Projector large labels</span>
             <input id="set-large-labels" type="checkbox" />
+            <span class="toggle-track"></span>
+          </label>
+
+          <label class="setting-toggle" for="set-ar-veil">
+            <span>Bright-room AR contrast veil</span>
+            <input id="set-ar-veil" type="checkbox" />
             <span class="toggle-track"></span>
           </label>
 

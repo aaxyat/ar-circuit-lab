@@ -67,6 +67,9 @@ export class SettingsController {
     if (this.el.largeLabels) {
       bindCheckbox(this.el.largeLabels, 'largeLabels');
     }
+    if (this.el.arContrastVeil) {
+      bindCheckbox(this.el.arContrastVeil, 'arContrastVeil');
+    }
     bindSelect(this.el.canvasDpr, 'canvasDprCap', true);
     bindSelect(this.el.holoDpr, 'hologramDprCap', true);
     bindSelect(this.el.particles, 'particleDensity', false);
@@ -177,6 +180,9 @@ export class SettingsController {
     }
     if (this.el.largeLabels) {
       this.el.largeLabels.checked = Boolean(s.largeLabels);
+    }
+    if (this.el.arContrastVeil) {
+      this.el.arContrastVeil.checked = s.arContrastVeil !== false;
     }
 
     this.el.canvasDpr.value = String(s.canvasDprCap);

@@ -264,6 +264,164 @@ body.theme-dark .switch-operator-pill:hover {
   display: none;
 }
 
+/* Screen-Edge Fault Vignette Flash */
+.fault-vignette {
+  position: fixed;
+  top: var(--hud-height);
+  left: 0;
+  right: 268px;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 12;
+  opacity: 0;
+  border: 4px solid rgba(220, 38, 38, 0.85);
+  box-shadow: inset 0 0 42px rgba(220, 38, 38, 0.34), inset 0 0 12px rgba(185, 28, 28, 0.55);
+  transition: opacity 0.2s ease;
+}
+
+body.theme-dark .fault-vignette {
+  border: 3px solid rgba(239, 68, 68, 0.78);
+  box-shadow: inset 0 0 54px rgba(239, 68, 68, 0.32), inset 0 0 16px rgba(239, 68, 68, 0.45);
+}
+
+.fault-vignette.active {
+  animation: faultVignettePulse 1.05s ease-in-out infinite;
+}
+
+@keyframes faultVignettePulse {
+  0%,
+  100% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+body.hologram-open .fault-vignette {
+  opacity: 0;
+  animation: none;
+}
+
+/* Collapsible Visitor Gesture Legend Card */
+.gesture-legend {
+  position: fixed;
+  left: 16px;
+  bottom: 110px;
+  width: 284px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1.5px solid var(--hairline-strong);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  z-index: 18;
+}
+
+body.theme-dark .gesture-legend {
+  background: rgba(23, 26, 30, 0.96);
+  border: 1px solid var(--hairline);
+  box-shadow: none;
+}
+
+.gesture-legend.collapsed {
+  width: auto;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+
+.gesture-legend-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.gesture-legend.collapsed .gesture-legend-head {
+  margin-bottom: 0;
+  gap: 10px;
+}
+
+.gesture-legend-title {
+  font-family: 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  text-transform: uppercase;
+}
+
+.gesture-legend-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.gesture-legend.collapsed .gesture-legend-body {
+  display: none;
+}
+
+.gesture-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bench-bg);
+  border: 1px solid var(--hairline);
+}
+
+.gesture-legend-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 28px;
+  border-radius: 5px;
+  background: var(--chassis);
+  border: 1px solid var(--hairline);
+  font-size: 0.95rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.gesture-legend-icon-wide {
+  min-width: 34px;
+  font-size: 0.84rem;
+}
+
+.gesture-legend-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gesture-legend-copy strong {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.gesture-legend-copy span {
+  font-size: 0.71rem;
+  color: var(--ink-muted);
+  line-height: 1.25;
+}
+
+@media (max-height: 640px) {
+  .gesture-legend {
+    bottom: 104px;
+    padding: 8px 10px;
+  }
+  .gesture-legend-body {
+    gap: 5px;
+  }
+  .gesture-legend-row {
+    padding: 4px 6px;
+  }
+}
+
 /* Loading Overlay */
 .loading-overlay {
   position: fixed;
@@ -362,6 +520,7 @@ body.theme-dark .primary-btn {
 
 #hud-top,
 #guide-panel,
+#gesture-legend,
 #settings-panel,
 #alert-banner,
 #btn-switch-operator-pill,
@@ -371,6 +530,7 @@ body.theme-dark .primary-btn {
 
 body.hologram-open #hud-top,
 body.hologram-open #guide-panel,
+body.hologram-open #gesture-legend,
 body.hologram-open #settings-panel,
 body.hologram-open #alert-banner,
 body.hologram-open #btn-switch-operator-pill,
@@ -382,6 +542,7 @@ body.hologram-open #gesture-hint {
 /* High-End Frosted Glass HUD (disabled automatically in Low-End profile) */
 body.fx-glass-hud #hud-top,
 body.fx-glass-hud .guide-panel,
+body.fx-glass-hud .gesture-legend,
 body.fx-glass-hud .settings-panel,
 body.fx-glass-hud .switch-operator-pill,
 body.fx-glass-hud .gesture-hint {
@@ -392,6 +553,7 @@ body.fx-glass-hud .gesture-hint {
 
 body.theme-dark.fx-glass-hud #hud-top,
 body.theme-dark.fx-glass-hud .guide-panel,
+body.theme-dark.fx-glass-hud .gesture-legend,
 body.theme-dark.fx-glass-hud .settings-panel,
 body.theme-dark.fx-glass-hud .switch-operator-pill,
 body.theme-dark.fx-glass-hud .gesture-hint {

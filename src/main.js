@@ -54,7 +54,9 @@ const guide = new GuideController(
     onLoadPreset: (key) => {
       audio.unlock();
       hud?.onPresetLoadedFromGuide(key);
-      loadPreset(key, state.width, state.height, { leftInset: guide.getSafeLeftInset() });
+      loadPreset(key, state.width, state.height, {
+        leftInset: hud?.getLeftSafeInset?.() ?? guide.getSafeLeftInset(),
+      });
       guide.setPresetTip(key);
       audio.playSnapClick();
     },
@@ -103,6 +105,7 @@ const settingsPanel = new SettingsController(
     theme: document.getElementById('set-theme'),
     themeToggleBtn: document.getElementById('btn-theme-toggle'),
     largeLabels: document.getElementById('set-large-labels'),
+    arContrastVeil: document.getElementById('set-ar-veil'),
     canvasDpr: document.getElementById('set-canvas-dpr'),
     holoDpr: document.getElementById('set-holo-dpr'),
     particles: document.getElementById('set-particles'),

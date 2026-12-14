@@ -226,3 +226,12 @@ export const PRESETS = {
     ],
   },
 };
+
+export const PRESENTER_HOTKEYS = {
+  1: 'smart-fan',
+  2: 'protected-led',
+  3: 'mini-lan',
+  4: 'blown-led',
+  5: 'battery-short',
+  6: 'broadcast-storm',
+};
