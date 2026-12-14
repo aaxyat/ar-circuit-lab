@@ -406,7 +406,7 @@ export class SubjectLockManager {
     this.thumbTriggerStartMs = 0;
     this.lastThumbMs = -Infinity;
     this.thumbVerifiedAtMs = 0;
-    this.thumbAuthPos = { nx: 0.5, ny: 0.5 };
+    this.thumbAuthPos = { nx: 0.5, ny: 0.5, span: 0.06 };
     this.enrollActive = false;
     this.enrollStartMs = 0;
     this.enrollLastFaceMs = -Infinity;
@@ -434,7 +434,7 @@ export class SubjectLockManager {
     this.thumbTriggerStartMs = 0;
     this.lastThumbMs = -Infinity;
     this.thumbVerifiedAtMs = 0;
-    this.thumbAuthPos = { nx: 0.5, ny: 0.5 };
+    this.thumbAuthPos = { nx: 0.5, ny: 0.5, span: 0.06 };
     this.enrollActive = false;
     this.enrollStartMs = 0;
     this.enrollLastFaceMs = -Infinity;
@@ -694,12 +694,20 @@ export class SubjectLockManager {
 
     const getThumbVideoPos = (hand) => {
       const lm = hand?.lm;
+      const span =
+        lm?.[2] && lm?.[4]
+          ? Math.hypot(lm[4].x - lm[2].x, lm[4].y - lm[2].y)
+          : 0.06;
       if (lm?.[3] && lm?.[4]) {
-        return { nx: (lm[3].x + lm[4].x) * 0.5, ny: (lm[3].y + lm[4].y) * 0.5 };
+        return {
+          nx: lm[4].x * 0.7 + lm[3].x * 0.3,
+          ny: lm[4].y * 0.7 + lm[3].y * 0.3,
+          span,
+        };
       }
-      if (lm?.[4]) return { nx: lm[4].x, ny: lm[4].y };
-      if (lm?.[0]) return { nx: lm[0].x, ny: lm[0].y };
-      return { nx: 0.5, ny: 0.5 };
+      if (lm?.[4]) return { nx: lm[4].x, ny: lm[4].y, span };
+      if (lm?.[0]) return { nx: lm[0].x, ny: lm[0].y, span };
+      return { nx: 0.5, ny: 0.5, span };
     };
 
     const inactiveThumbAuth = () => ({
@@ -708,6 +716,7 @@ export class SubjectLockManager {
       progress: 0,
       nx: 0.5,
       ny: 0.5,
+      span: 0.06,
       verifiedAtMs: 0,
     });
 
@@ -771,6 +780,7 @@ export class SubjectLockManager {
                 progress: 1,
                 nx: this.thumbAuthPos.nx,
                 ny: this.thumbAuthPos.ny,
+                span: this.thumbAuthPos.span,
                 verifiedAtMs: this.thumbVerifiedAtMs,
               },
               operatorFace: trackSubj?.face
@@ -793,9 +803,21 @@ export class SubjectLockManager {
           let candidateSubj = null;
           let matchedThumbHand = null;
           if (thumbsHands.length > 0 && subjects.length > 0) {
-            let bestDist = Infinity;
-            for (const subj of subjects) {
+            if (this.thumbTriggerStartMs > 0) {
+              let bestThumbDist = 0.25;
               for (const th of thumbsHands) {
+                const pos = getThumbVideoPos(th);
+                const td = Math.hypot(pos.nx - this.thumbAuthPos.nx, pos.ny - this.thumbAuthPos.ny);
+                if (td < bestThumbDist) {
+                  bestThumbDist = td;
+                  matchedThumbHand = th;
+                }
+              }
+            }
+            let bestDist = Infinity;
+            const pool = matchedThumbHand ? [matchedThumbHand] : thumbsHands;
+            for (const subj of subjects) {
+              for (const th of pool) {
                 const d = th.lm?.[0] ? minDistanceHandToSubject(th.lm[0], subj) : Infinity;
                 if (d < bestDist) {
                   bestDist = d;
@@ -806,7 +828,7 @@ export class SubjectLockManager {
             }
             if (!candidateSubj || bestDist > 0.45) {
               candidateSubj = [...subjects].sort((a, b) => b.size - a.size)[0] || null;
-              matchedThumbHand = thumbsHands[0] || null;
+              matchedThumbHand = matchedThumbHand || thumbsHands[0] || null;
             }
           }
 
@@ -833,6 +855,7 @@ export class SubjectLockManager {
                   progress: 1,
                   nx: this.thumbAuthPos.nx,
                   ny: this.thumbAuthPos.ny,
+                  span: this.thumbAuthPos.span,
                   verifiedAtMs: nowMs,
                 },
                 operatorFace: {
@@ -860,6 +883,7 @@ export class SubjectLockManager {
                 progress: thumbProgress,
                 nx: this.thumbAuthPos.nx,
                 ny: this.thumbAuthPos.ny,
+                span: this.thumbAuthPos.span,
                 verifiedAtMs: 0,
               },
               operatorFace: {

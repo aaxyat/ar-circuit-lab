@@ -72,27 +72,48 @@ export function isThumbsUp(lm) {
   if (!lm || lm.length < 21) return false;
   const palmSpan = Math.max(1e-4, Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y));
 
-  // Thumb tip (#4) clearly raised above IP (#3), MCP (#2), and index MCP (#5)
-  const tipAboveIp = lm[4].y <= lm[3].y - palmSpan * 0.08;
-  const tipAboveMcp = lm[4].y <= lm[2].y - palmSpan * 0.2;
-  const tipAboveIndexMcp = lm[4].y <= lm[5].y - palmSpan * 0.12;
-  if (!tipAboveIp || !tipAboveMcp || !tipAboveIndexMcp) return false;
+  // Thumb segments must be straight and pointing predominantly upward (rejects closed & sideways fists)
+  const v1x = lm[3].x - lm[2].x;
+  const v1y = lm[3].y - lm[2].y;
+  const v2x = lm[4].x - lm[3].x;
+  const v2y = lm[4].y - lm[3].y;
+  if (v1y > -palmSpan * 0.08 || v2y > -palmSpan * 0.08) return false;
 
-  // Thumb extended outward/upward away from palm
-  const thumbExtendMcp = Math.hypot(lm[4].x - lm[2].x, lm[4].y - lm[2].y) / palmSpan;
-  const thumbExtendIdx = Math.hypot(lm[4].x - lm[5].x, lm[4].y - lm[5].y) / palmSpan;
-  if (thumbExtendMcp < 0.45 || thumbExtendIdx < 0.42) return false;
+  const riseY = lm[2].y - lm[4].y;
+  if (riseY < palmSpan * 0.45 || riseY < Math.abs(lm[4].x - lm[2].x) * 0.95) return false;
 
-  // Other four fingers folded below the thumb tip
+  const dot =
+    (v1x * v2x + v1y * v2y) / Math.max(1e-6, Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y));
+  if (dot < 0.65) return false;
+
+  // Thumb tip (#4) must rise well above ALL top finger knuckles (MCPs & PIPs)
+  const minKnuckleY = Math.min(lm[5].y, lm[6].y, lm[9].y, lm[10].y, lm[13].y, lm[14].y);
+  if (lm[4].y > minKnuckleY - palmSpan * 0.25) return false;
+
+  // Thumb tip (#4) clearly separated from curled fingers and palm
+  const distNorm = (a, b) => Math.hypot(lm[a].x - lm[b].x, lm[a].y - lm[b].y) / palmSpan;
+  if (
+    distNorm(4, 2) < 0.55 ||
+    distNorm(4, 5) < 0.52 ||
+    distNorm(4, 6) < 0.52 ||
+    distNorm(4, 8) < 0.55 ||
+    distNorm(4, 10) < 0.62
+  ) {
+    return false;
+  }
+
+  // Other four fingers curled and well below the thumb tip
   const pose = classifyHandPose(lm);
   const foldedCount = [pose.rIndex, pose.rMiddle, pose.rRing, pose.rPinky].filter(
-    (r) => r < 1.26
+    (r) => r < 1.18
   ).length;
-  if (foldedCount < 3 && pose.avgExt >= 1.22) return false;
+  if (foldedCount < 3 || pose.avgExt >= 1.18) return false;
 
-  const indexBelowThumb = lm[8].y > lm[4].y + palmSpan * 0.08;
-  const middleBelowThumb = lm[12].y > lm[4].y + palmSpan * 0.08;
-  return indexBelowThumb && middleBelowThumb;
+  return (
+    lm[8].y > lm[4].y + palmSpan * 0.28 &&
+    lm[12].y > lm[4].y + palmSpan * 0.28 &&
+    lm[16].y > lm[4].y + palmSpan * 0.30
+  );
 }
 
 export function isIndexPointing(lm, wasPointing = false) {

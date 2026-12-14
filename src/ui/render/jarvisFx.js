@@ -809,6 +809,8 @@ export function drawThumbAuthReticle(ctx, thumbAuth, subj, sw, sh, timeMs, glowO
   const pt = mapVideoToCoverScreen(thumbAuth.nx, thumbAuth.ny, vw, vh, sw, sh);
   const tx = pt.x;
   const ty = pt.y;
+  const rawR = thumbAuth.span ? thumbAuth.span * Math.min(sw, sh) * 0.58 : 30;
+  const baseOuter = Math.max(22, Math.min(36, rawR));
 
   ctx.save();
 
@@ -816,9 +818,9 @@ export function drawThumbAuthReticle(ctx, thumbAuth, subj, sw, sh, timeMs, glowO
     const age = Math.max(0, timeMs - (thumbAuth.verifiedAtMs || 0));
     const u = Math.max(0, Math.min(1, age / 750));
     const ease = 1 - Math.pow(1 - u, 3);
-    const rOuter = 48 + ease * 18;
-    const rInner = 34 + ease * 8;
-    const rWave = 50 + ease * 52;
+    const rOuter = baseOuter + ease * 12;
+    const rInner = baseOuter * 0.70 + ease * 6;
+    const rWave = baseOuter + ease * 36;
     const colOk = theme.jarvisSuccess;
 
     if (glowOn) {
@@ -839,13 +841,13 @@ export function drawThumbAuthReticle(ctx, thumbAuth, subj, sw, sh, timeMs, glowO
     // Outer emerald circle (with white halo in light mode)
     if (theme.isLight) {
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-      ctx.lineWidth = 6.2;
+      ctx.lineWidth = 5.6;
       ctx.beginPath();
       ctx.arc(tx, ty, rOuter, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.strokeStyle = colOk;
-    ctx.lineWidth = 3.6;
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.arc(tx, ty, rOuter, 0, Math.PI * 2);
     ctx.stroke();
@@ -855,34 +857,34 @@ export function drawThumbAuthReticle(ctx, thumbAuth, subj, sw, sh, timeMs, glowO
     ctx.beginPath();
     ctx.arc(tx, ty, rInner, 0, Math.PI * 2);
     ctx.fill();
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.2;
     ctx.strokeStyle = colOk;
     ctx.stroke();
 
     // Crisp checkmark centered on thumb
     ctx.shadowBlur = 0;
     ctx.strokeStyle = theme.isLight ? '#047857' : '#ffffff';
-    ctx.lineWidth = 3.2;
+    ctx.lineWidth = 2.8;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(tx - 10, ty + 1);
-    ctx.lineTo(tx - 2, ty + 9);
-    ctx.lineTo(tx + 12, ty - 8);
+    ctx.moveTo(tx - 8, ty + 1);
+    ctx.lineTo(tx - 2, ty + 7);
+    ctx.lineTo(tx + 10, ty - 7);
     ctx.stroke();
 
     ctx.font = '700 10.5px "IBM Plex Mono", ui-monospace, Menlo, monospace';
     ctx.textAlign = 'center';
-    drawTextWithHalo(ctx, '✓ ALL RIGHT · STARTING FACE ID', tx, ty - rOuter - 14, colOk, theme.textHalo);
+    drawTextWithHalo(ctx, '✓ ALL RIGHT · STARTING FACE ID', tx, ty - rOuter - 12, colOk, theme.textHalo);
     ctx.restore();
     return;
   }
 
-  // Step 1A: Two concentric circles running around the thumb while holding 👍
+  // Step 1A: Two concentric circles running tightly around the raised thumb while holding 👍
   const p = Math.max(0, Math.min(1, thumbAuth.progress || 0));
   const pct = Math.round(p * 100);
-  const rOuter = 48 - p * 6;
-  const rInner = 34 - p * 4;
+  const rOuter = baseOuter - p * 4;
+  const rInner = rOuter * 0.70;
   const activeCol = p > 0.78 ? theme.jarvisSuccess : theme.jarvisPrimary;
 
   // 1. Outer circle: track + sweeping progress arc + glowing runner dot
