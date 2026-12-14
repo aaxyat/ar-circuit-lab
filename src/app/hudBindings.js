@@ -63,6 +63,7 @@ export function createHudBindings({
 
   let lastActivityMs = performance.now();
   let preSleepViewMode = 'ar';
+  let prePauseViewMode = 'ar';
 
   const hudCache = {
     statusText: '',
@@ -140,6 +141,9 @@ export function createHudBindings({
 
   function enterEcoPause(manual = false) {
     if (state.tracker.ecoPaused && state.tracker.manualPaused === manual) return;
+    if (manual && !state.tracker.manualPaused) {
+      prePauseViewMode = state.viewMode;
+    }
     tracker.setEcoPaused(true, manual);
     audio.suspend();
     btnEcoPause?.classList.add('active');
@@ -153,6 +157,15 @@ export function createHudBindings({
     audio.resume();
     btnEcoPause?.classList.remove('active');
     onEcoStateChange();
+    if (tracker.needsCameraRestartAfterPause()) {
+      tracker.restartCameraAfterPause().then((ok) => {
+        lastActivityMs = performance.now();
+        if (ok && !state.tracker.ecoPaused && !state.tracker.cameraSleeping) {
+          setViewMode(prePauseViewMode || 'ar');
+        }
+        onEcoStateChange();
+      });
+    }
   }
 
   function syncBodyClasses() {
@@ -260,7 +273,7 @@ export function createHudBindings({
           ecoPauseBadge.textContent = 'PAUSED · COOLING';
           ecoPauseTitle.textContent = 'Lab Paused';
           ecoPauseDesc.textContent =
-            'AI vision, video playback & rendering are paused to keep your laptop cool. Click Resume or press P to continue.';
+            'Camera, AI vision & rendering are powered off to keep your laptop cool. Click Resume or press P to restart.';
         } else {
           ecoPauseBadge.textContent = 'ECO STANDBY · COOLING';
           ecoPauseTitle.textContent = 'Paused — No Visitors Detected';

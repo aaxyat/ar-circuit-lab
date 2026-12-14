@@ -261,7 +261,6 @@ function tick(nowMs) {
       hud.syncBodyClasses();
       hud.updateHudDom();
       audio.suspend();
-      scheduleEcoHeartbeat();
       return;
     }
   }

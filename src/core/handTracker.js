@@ -55,6 +55,7 @@ export class HandTracker {
     this.stream = null;
     this._camSwitchSeq = 0;
     this._wakingCamera = false;
+    this._wasCameraActiveBeforeManualPause = false;
     this.lastVideoTime = -1;
     this.lastDetectMs = -Infinity;
     this.handSlots = [this._createSlot(0), this._createSlot(1)];
@@ -644,9 +645,17 @@ export class HandTracker {
       this.latestSubjectPoses = [];
       this.lastPresenceProbeMs = -Infinity;
       this.state.tracker.personPresent = false;
-      this.state.tracker.statusText = nextManual ? 'Paused (cooling)' : 'Eco standby';
       if (nextManual) {
-        this.pauseVideoPlayback();
+        if (this.state.tracker.cameraActive || this.stream) {
+          this._wasCameraActiveBeforeManualPause = true;
+        }
+        this._stopCamera();
+        if (this.videoEl) {
+          this.videoEl.srcObject = null;
+        }
+        this.state.tracker.statusText = 'Paused (camera off)';
+      } else {
+        this.state.tracker.statusText = 'Eco standby';
       }
     } else {
       this.resumeVideoPlayback();
@@ -654,6 +663,28 @@ export class HandTracker {
       this.state.tracker.personPresent = true;
       this.state.tracker.lastPersonSeenMs = now;
       this.lastDetectMs = -Infinity;
+      if (this._wasCameraActiveBeforeManualPause && !this.state.tracker.cameraActive) {
+        this.state.tracker.statusText = 'Starting camera…';
+      }
+    }
+  }
+
+  needsCameraRestartAfterPause() {
+    return Boolean(
+      this._wasCameraActiveBeforeManualPause &&
+        !this.state.tracker.cameraActive &&
+        !this.state.tracker.mouseOnly
+    );
+  }
+
+  async restartCameraAfterPause() {
+    if (!this.needsCameraRestartAfterPause() || this._wakingCamera) return false;
+    this._wasCameraActiveBeforeManualPause = false;
+    this._wakingCamera = true;
+    try {
+      return await this.enableArCamera();
+    } finally {
+      this._wakingCamera = false;
     }
   }
 
@@ -734,6 +765,7 @@ export class HandTracker {
     }
     this.state.tracker.ecoPaused = false;
     this.state.tracker.manualPaused = false;
+    this._wasCameraActiveBeforeManualPause = false;
     this.state.tracker.cameraSleeping = true;
     this.state.tracker.statusText = 'Camera sleeping';
   }
@@ -751,6 +783,7 @@ export class HandTracker {
 
   enableMouseFallback(statusText = 'Mouse mode') {
     this._stopCamera();
+    this._wasCameraActiveBeforeManualPause = false;
     this.state.tracker.cameraSleeping = false;
     this.state.tracker.mouseOnly = true;
     this.state.tracker.ready = true;
