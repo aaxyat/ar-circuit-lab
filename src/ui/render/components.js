@@ -7,6 +7,7 @@ export function drawInspectButton(ctx, state) {
   if (state.hologram.active) return;
   const theme = getTheme(state);
   const glowOn = Boolean(state.settings?.glowEffects) && !theme.isLight;
+  const largeLabels = Boolean(state.settings?.largeLabels);
 
   for (const h of state.hands) {
     if (h.interaction.mode !== 'idle') continue;
@@ -53,6 +54,7 @@ export function drawComponents(ctx, state, time) {
     (h) => h.interaction.mode === 'pull-wire' && h.interaction.wireStart
   );
   const glowOn = Boolean(state.settings?.glowEffects) && !theme.isLight;
+  const largeLabels = Boolean(state.settings?.largeLabels);
 
   for (const node of state.nodes) {
     const def = COMPONENT_DEFS[node.type];
@@ -114,12 +116,16 @@ export function drawComponents(ctx, state, time) {
 
     const hasTopPins = def.pins.some((p) => p.dy < -def.h / 4);
     const hasBottomPins = def.pins.some((p) => p.dy > def.h / 4);
-    const titleY = hasTopPins ? -def.h / 2 - 34 : -def.h / 2 - 14;
+    const titleY = hasTopPins
+      ? -def.h / 2 - (largeLabels ? 36 : 34)
+      : -def.h / 2 - (largeLabels ? 16 : 14);
 
-    ctx.font = '700 12.5px "Space Grotesk", -apple-system, sans-serif';
+    ctx.font = largeLabels
+      ? '700 14px "Space Grotesk", -apple-system, sans-serif'
+      : '700 12.5px "Space Grotesk", -apple-system, sans-serif';
     ctx.textAlign = 'center';
     if (theme.textHalo) {
-      ctx.lineWidth = 4;
+      ctx.lineWidth = largeLabels ? 4.5 : 4;
       ctx.lineJoin = 'round';
       ctx.strokeStyle = theme.textHalo;
       ctx.strokeText(def.name, 0, titleY);
@@ -169,17 +175,20 @@ export function drawComponents(ctx, state, time) {
     const badgeTopY = hasBottomPins ? def.h / 2 + 28 : def.h / 2 + 12;
 
     if (badgeText) {
-      ctx.font = '600 10.5px "IBM Plex Mono", monospace';
-      const tw = ctx.measureText(badgeText).width + 14;
+      ctx.font = largeLabels
+        ? '700 11.5px "IBM Plex Mono", monospace'
+        : '600 10.5px "IBM Plex Mono", monospace';
+      const tw = ctx.measureText(badgeText).width + (largeLabels ? 16 : 14);
+      const bh = largeLabels ? 20 : 18;
       ctx.fillStyle = theme.badgeFill;
       ctx.beginPath();
-      ctx.roundRect(-tw / 2, badgeTopY, tw, 18, 4);
+      ctx.roundRect(-tw / 2, badgeTopY, tw, bh, 4);
       ctx.fill();
       ctx.strokeStyle = badgeColor;
       ctx.lineWidth = theme.isLight ? 1.5 : 1;
       ctx.stroke();
       ctx.fillStyle = badgeColor;
-      ctx.fillText(badgeText, 0, badgeTopY + 12.5);
+      ctx.fillText(badgeText, 0, badgeTopY + (largeLabels ? 14 : 12.5));
     }
 
     // Gradual failure thermal / saturation progress bar
@@ -239,7 +248,17 @@ export function drawComponents(ctx, state, time) {
         ctx.shadowBlur = 10;
       }
       ctx.beginPath();
-      ctx.arc(px, py, isHoveredPin || isSnapTarget ? 9.5 : theme.isLight ? 7.5 : 6.5, 0, Math.PI * 2);
+      const pinRadius =
+        isHoveredPin || isSnapTarget
+          ? largeLabels
+            ? 10
+            : 9.5
+          : largeLabels
+          ? 8
+          : theme.isLight
+          ? 7.5
+          : 6.5;
+      ctx.arc(px, py, pinRadius, 0, Math.PI * 2);
       ctx.fillStyle = isSnapTarget ? theme.emeraldBright : theme.pinFill;
       ctx.fill();
       ctx.lineWidth = theme.isLight ? 2.6 : 2.2;
@@ -247,11 +266,13 @@ export function drawComponents(ctx, state, time) {
       ctx.stroke();
       ctx.shadowBlur = 0;
 
-      ctx.font = '600 10.5px "IBM Plex Mono", monospace';
+      ctx.font = largeLabels
+        ? '700 12px "IBM Plex Mono", monospace'
+        : '600 10.5px "IBM Plex Mono", monospace';
       ctx.textAlign = 'center';
-      const labelY = pin.dy < 0 ? py - 14 : py + 20;
+      const labelY = pin.dy < 0 ? py - (largeLabels ? 16 : 14) : py + (largeLabels ? 22 : 20);
       if (theme.textHalo) {
-        ctx.lineWidth = 3.5;
+        ctx.lineWidth = largeLabels ? 4.2 : 3.5;
         ctx.lineJoin = 'round';
         ctx.strokeStyle = theme.textHalo;
         ctx.strokeText(pin.label, px, labelY);

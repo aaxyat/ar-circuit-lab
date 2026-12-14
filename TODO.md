@@ -7,16 +7,16 @@
 
 ## P0 — High-Impact Before Tomorrow's Exhibition
 
-- [ ] **Prevent Guide panel overlapping left-side preset components**  
+- [x] **Prevent Guide panel overlapping left-side preset components**  
   - *Observed at `1200px–1280px` width:* in presets like `1. Smart Fan Circuit`, the top-left Guided Challenge card overlaps **Temp Sensor**.  
   - *Fix:* Shift loaded preset auto-layout center rightwards when the Guide panel is visible (or auto-collapse the Guide card when loading from the top Presets dropdown).
-- [ ] **Fullscreen Presentation Toggle (`[F]`) & Back-Row Large-Label Mode**  
+- [x] **Fullscreen Presentation Toggle (`[F]`) & Back-Row Large-Label Mode**  
   - Add a 1-click Fullscreen (`[F]`) button in the top HUD bar and optional **Projector Large Labels** (`14px` bold component titles, `12px` pin labels, `4.5px` wire traces) for spectators standing 20+ feet back on a low-resolution projector.
-- [ ] **Quick Visitor Handoff Pill (`Switch Operator [L]`) Near Top Banner**  
+- [x] **Quick Visitor Handoff Pill (`Switch Operator [L]`) Near Top Banner**  
   - Expose a compact `Switch Operator [L]` pill right next to the J.A.R.V.I.S. banner when `OP-01` is locked, so you can pass control to an exhibition visitor in 1 click without opening Settings.
-- [ ] **Add Inline SVG Favicon (`index.html`)**  
+- [x] **Add Inline SVG Favicon (`index.html`)**  
   - Eliminates the harmless `/favicon.ico` 404 console noise during live demos.
-- [ ] **Commit Daylight Light Theme, Update `README.md` & Push to GitHub**  
+- [x] **Commit Daylight Light Theme, Update `README.md` & Push to GitHub**  
   - Commit the new Daylight Projector Light Theme, document the **J.A.R.V.I.S. Face ID (Right → Left)** workflow, `scripts/download-models.sh`, and Light/Dark toggle in `README.md`, and push cleanly (`public/mediapipe/models/*.onnx` remains gitignored).
 
 ---

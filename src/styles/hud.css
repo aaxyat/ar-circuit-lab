@@ -236,7 +236,8 @@ body.theme-dark .gesture-hint {
   color: var(--hairline-strong);
 }
 
-#btn-theme-toggle {
+#btn-theme-toggle,
+#btn-fullscreen {
   padding: 0 8px;
 }
 
@@ -264,8 +265,13 @@ body.theme-dark .gesture-hint {
   }
 
   .hud-select {
-    max-width: 156px;
+    max-width: 138px;
     text-overflow: ellipsis;
+  }
+
+  #btn-theme-toggle,
+  #btn-fullscreen {
+    padding: 0 7px;
   }
 
   .hud-btn,

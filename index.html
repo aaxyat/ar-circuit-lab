@@ -4,6 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AR Circuit &amp; Network Lab</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Ccircle cx='18' cy='32' r='6' fill='none' stroke='%2338bdf8' stroke-width='4'/%3E%3Ccircle cx='46' cy='32' r='6' fill='none' stroke='%2338d9a9' stroke-width='4'/%3E%3Cpath d='M24 32h16M32 14v10M32 40v10' stroke='%23f59e0b' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -85,6 +90,10 @@
           ☀️
         </button>
 
+        <button id="btn-fullscreen" class="hud-btn icon-btn" type="button" title="Toggle Fullscreen (F)" aria-label="Toggle Fullscreen">
+          ⛶
+        </button>
+
         <button id="btn-settings" class="hud-btn settings-trigger" type="button" title="System &amp; quality settings">
           <span>Settings</span>
           <span id="settings-tier-pill" class="tier-pill tier-high">HI</span>
@@ -152,6 +161,12 @@
               <option value="dark">🌙 Dark Studio</option>
             </select>
           </div>
+
+          <label class="setting-toggle" for="set-large-labels">
+            <span>Projector large labels</span>
+            <input id="set-large-labels" type="checkbox" />
+            <span class="toggle-track"></span>
+          </label>
 
           <div class="setting-row">
             <label for="set-canvas-dpr">Canvas DPR</label>
@@ -344,6 +359,15 @@
       <span id="alert-message"></span>
       <button id="btn-cut-faults" class="alert-cut-btn" type="button">Cut fault wires</button>
     </div>
+
+    <button
+      id="btn-switch-operator-pill"
+      class="switch-operator-pill hidden"
+      type="button"
+      title="Unlock current operator so a visitor can take over (L)"
+    >
+      ↺ Switch Operator [L]
+    </button>
 
     <div id="gesture-hint" class="gesture-hint">
       <span>Open hands aim</span>

@@ -216,6 +216,7 @@ export const state = {
     rejectedHands: [],
     handMaskPoints: [],
     segMask: null,
+    bannerRect: { x: 0, y: 0, w: 0, h: 0 },
   },
 };
 
@@ -443,15 +444,28 @@ export function getTrashZoneRect(width = state.width, height = state.height) {
   };
 }
 
-export function loadPreset(presetKey, viewportWidth = state.width, viewportHeight = state.height) {
+export function loadPreset(
+  presetKey,
+  viewportWidth = state.width,
+  viewportHeight = state.height,
+  options = {}
+) {
   const preset = PRESETS[presetKey];
   if (!preset) return false;
 
   clearBoard();
 
-  const usableW = Math.max(480, viewportWidth - TRAY_WIDTH - 80);
+  const rawLeftInset = Number(options.leftInset) || 0;
+  let originX = 40;
+  let usableW = Math.max(480, viewportWidth - TRAY_WIDTH - 80);
+  if (rawLeftInset > 40) {
+    const rightEdge = Math.max(520, viewportWidth - TRAY_WIDTH - 24);
+    const minLayoutSpan = 460;
+    originX = Math.max(40, Math.min(rawLeftInset, rightEdge - minLayoutSpan));
+    usableW = Math.max(minLayoutSpan, rightEdge - originX);
+  }
+
   const usableH = Math.max(360, viewportHeight - HUD_HEIGHT - 80);
-  const originX = 40;
   const originY = HUD_HEIGHT + 44;
 
   const created = preset.nodes.map((spec) => {

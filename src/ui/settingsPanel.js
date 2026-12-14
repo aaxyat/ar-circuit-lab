@@ -64,6 +64,9 @@ export class SettingsController {
     };
 
     bindSelect(this.el.theme, 'theme', false);
+    if (this.el.largeLabels) {
+      bindCheckbox(this.el.largeLabels, 'largeLabels');
+    }
     bindSelect(this.el.canvasDpr, 'canvasDprCap', true);
     bindSelect(this.el.holoDpr, 'hologramDprCap', true);
     bindSelect(this.el.particles, 'particleDensity', false);
@@ -171,6 +174,9 @@ export class SettingsController {
       const isDark = s.theme === 'dark';
       this.el.themeToggleBtn.textContent = isDark ? '🌙' : '☀️';
       this.el.themeToggleBtn.classList.toggle('active', !isDark);
+    }
+    if (this.el.largeLabels) {
+      this.el.largeLabels.checked = Boolean(s.largeLabels);
     }
 
     this.el.canvasDpr.value = String(s.canvasDprCap);

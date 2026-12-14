@@ -222,6 +222,48 @@ body.theme-dark .alert-banner {
   display: none;
 }
 
+/* Quick Visitor Handoff Pill */
+.switch-operator-pill {
+  position: fixed;
+  z-index: 22;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1.5px solid #0284c7;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+  color: #0f172a;
+  font-family: 'IBM Plex Mono', 'SF Mono', ui-monospace, Menlo, monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, opacity 0.22s ease;
+}
+
+.switch-operator-pill:hover {
+  background: #f0f9ff;
+  border-color: #d97706;
+  color: #b45309;
+}
+
+body.theme-dark .switch-operator-pill {
+  background: rgba(11, 18, 28, 0.92);
+  border: 1.2px solid rgba(56, 189, 248, 0.6);
+  box-shadow: none;
+  color: #bae6fd;
+}
+
+body.theme-dark .switch-operator-pill:hover {
+  background: rgba(16, 30, 48, 0.96);
+  border-color: #67e8f9;
+  color: #ffffff;
+}
+
+.switch-operator-pill.hidden {
+  display: none;
+}
+
 /* Loading Overlay */
 .loading-overlay {
   position: fixed;
@@ -322,6 +364,7 @@ body.theme-dark .primary-btn {
 #guide-panel,
 #settings-panel,
 #alert-banner,
+#btn-switch-operator-pill,
 #gesture-hint {
   transition: opacity 0.22s ease;
 }
@@ -330,6 +373,7 @@ body.hologram-open #hud-top,
 body.hologram-open #guide-panel,
 body.hologram-open #settings-panel,
 body.hologram-open #alert-banner,
+body.hologram-open #btn-switch-operator-pill,
 body.hologram-open #gesture-hint {
   opacity: 0;
   pointer-events: none;
@@ -339,6 +383,7 @@ body.hologram-open #gesture-hint {
 body.fx-glass-hud #hud-top,
 body.fx-glass-hud .guide-panel,
 body.fx-glass-hud .settings-panel,
+body.fx-glass-hud .switch-operator-pill,
 body.fx-glass-hud .gesture-hint {
   background: rgba(255, 255, 255, 0.93);
   backdrop-filter: blur(12px);
@@ -348,6 +393,7 @@ body.fx-glass-hud .gesture-hint {
 body.theme-dark.fx-glass-hud #hud-top,
 body.theme-dark.fx-glass-hud .guide-panel,
 body.theme-dark.fx-glass-hud .settings-panel,
+body.theme-dark.fx-glass-hud .switch-operator-pill,
 body.theme-dark.fx-glass-hud .gesture-hint {
   background: rgba(20, 24, 30, 0.78);
 }

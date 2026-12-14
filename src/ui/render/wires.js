@@ -83,6 +83,7 @@ export function drawWires(ctx, state, time) {
   const theme = getTheme(state);
   const glowOn = Boolean(state.settings?.glowEffects) && !theme.isLight;
   const density = state.settings?.particleDensity || 'high';
+  const largeLabels = Boolean(state.settings?.largeLabels);
 
   for (const wire of state.wires) {
     const n1 = getNodeById(wire.fromNodeId);
@@ -114,7 +115,7 @@ export function drawWires(ctx, state, time) {
       ctx.beginPath();
       ctx.moveTo(curve.x1, curve.y1);
       ctx.bezierCurveTo(curve.cx1, curve.cy1, curve.cx2, curve.cy2, curve.x2, curve.y2);
-      ctx.lineWidth = isHovered ? 8.5 : 6.8;
+      ctx.lineWidth = isHovered ? (largeLabels ? 9.5 : 8.5) : largeLabels ? 7.8 : 6.8;
       ctx.strokeStyle = theme.wireHalo;
       ctx.lineCap = 'round';
       ctx.stroke();
@@ -126,7 +127,15 @@ export function drawWires(ctx, state, time) {
     ctx.beginPath();
     ctx.moveTo(curve.x1, curve.y1);
     ctx.bezierCurveTo(curve.cx1, curve.cy1, curve.cx2, curve.cy2, curve.x2, curve.y2);
-    ctx.lineWidth = isHovered ? 5.6 : theme.isLight ? 4.0 : 3.2;
+    ctx.lineWidth = isHovered
+      ? largeLabels
+        ? 6.4
+        : 5.6
+      : largeLabels
+      ? 4.5
+      : theme.isLight
+      ? 4.0
+      : 3.2;
     ctx.strokeStyle = isHovered ? theme.red : color;
     ctx.lineCap = 'round';
     ctx.stroke();
@@ -213,6 +222,7 @@ export function drawWires(ctx, state, time) {
 
 export function drawActiveWirePreview(ctx, state, time) {
   const theme = getTheme(state);
+  const largeLabels = Boolean(state.settings?.largeLabels);
   const splice = state.wireSplice;
   const spliceWorld =
     splice.active && splice.canConnect ? screenToWorld(splice.midX, splice.midY) : null;
@@ -231,7 +241,7 @@ export function drawActiveWirePreview(ctx, state, time) {
       ctx.beginPath();
       ctx.moveTo(curve.x1, curve.y1);
       ctx.bezierCurveTo(curve.cx1, curve.cy1, curve.cx2, curve.cy2, curve.x2, curve.y2);
-      ctx.lineWidth = 6.5;
+      ctx.lineWidth = largeLabels ? 7.4 : 6.5;
       ctx.strokeStyle = theme.wireHalo;
       ctx.stroke();
     }
@@ -240,7 +250,7 @@ export function drawActiveWirePreview(ctx, state, time) {
     ctx.beginPath();
     ctx.moveTo(curve.x1, curve.y1);
     ctx.bezierCurveTo(curve.cx1, curve.cy1, curve.cx2, curve.cy2, curve.x2, curve.y2);
-    ctx.lineWidth = theme.isLight ? 4.0 : 3.2;
+    ctx.lineWidth = largeLabels ? 4.5 : theme.isLight ? 4.0 : 3.2;
     ctx.strokeStyle = lineCol;
     ctx.stroke();
     ctx.restore();

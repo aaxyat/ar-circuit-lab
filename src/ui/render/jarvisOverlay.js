@@ -143,6 +143,9 @@ export function drawArSubjectFocus(ctx, state) {
 }
 
 export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
+  if (state.subject) {
+    state.subject.bannerRect = { x: 0, y: 0, w: 0, h: 0 };
+  }
   if (!state.tracker.cameraActive || state.tracker.mouseOnly || !state.tracker.gesturesEnabled) {
     return;
   }
@@ -297,9 +300,11 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
 
   ctx.font = '700 11px "IBM Plex Mono", ui-monospace, Menlo, monospace';
   const textW = ctx.measureText(pillText).width;
-  const pillW = Math.min(width - 310, Math.max(220, textW + 46));
+  const maxBannerW = subj.enrolled ? Math.max(240, width - 360) : width - 310;
+  const pillW = Math.min(maxBannerW, Math.max(220, textW + 46));
   const pillH = pillProgress !== null ? 36 : 26;
   const pillX = (width - pillW) * 0.5;
+  subj.bannerRect = { x: pillX, y: bannerY, w: pillW, h: pillH };
 
   if (glowOn && (subj.enrolling || showLockBurst || showWelcomeBurst)) {
     ctx.shadowColor = pillColor;

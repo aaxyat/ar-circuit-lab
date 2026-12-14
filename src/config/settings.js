@@ -24,6 +24,7 @@ export const SYSTEM_PROFILES = {
     twoHandEnabled: true,
     autoRotateHolo: true,
     theme: 'light',
+    largeLabels: false,
     arBrightness: 0.9,
     handSmoothing: 0.5,
     crowdMinHandSize: 0.07,
@@ -51,6 +52,7 @@ export const SYSTEM_PROFILES = {
     twoHandEnabled: true,
     autoRotateHolo: true,
     theme: 'light',
+    largeLabels: false,
     arBrightness: 0.9,
     handSmoothing: 0.5,
     crowdMinHandSize: 0.07,
@@ -95,6 +97,7 @@ export function createDefaultSettings(profile = 'high') {
   return {
     profile: key,
     theme: base.theme,
+    largeLabels: base.largeLabels,
     cameraRes: base.cameraRes,
     trackingRateHz: base.trackingRateHz,
     trackingInputWidth: base.trackingInputWidth,
@@ -163,6 +166,7 @@ function sanitizeSettings(raw) {
   if (typeof raw.twoHandEnabled === 'boolean') clean.twoHandEnabled = raw.twoHandEnabled;
   if (typeof raw.autoRotateHolo === 'boolean') clean.autoRotateHolo = raw.autoRotateHolo;
   if (ALLOWED_THEMES.has(raw.theme)) clean.theme = raw.theme;
+  if (typeof raw.largeLabels === 'boolean') clean.largeLabels = raw.largeLabels;
 
   if (typeof raw.arBrightness === 'number' && Number.isFinite(raw.arBrightness)) {
     clean.arBrightness = Math.max(0.35, Math.min(1.0, raw.arBrightness));

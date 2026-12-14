@@ -1,4 +1,13 @@
-import { clearBoard, loadPreset, removeWire, resetCamera, screenToWorld, zoomAtPoint } from '../state.js';
+import {
+  HUD_HEIGHT,
+  TRAY_WIDTH,
+  clearBoard,
+  loadPreset,
+  removeWire,
+  resetCamera,
+  screenToWorld,
+  zoomAtPoint,
+} from '../state.js';
 import { HOLO_MAX_ZOOM, HOLO_MIN_ZOOM } from '../ui/hologram.js';
 import { clearComponent3D } from '../ui/hologram3dEngine.js';
 import { isPointInTray } from '../ui/tray.js';
@@ -24,6 +33,8 @@ export function createHudBindings({
   const btnClear = document.getElementById('btn-clear');
   const btnGestures = document.getElementById('btn-gestures');
   const btnMute = document.getElementById('btn-mute');
+  const btnFullscreen = document.getElementById('btn-fullscreen');
+  const btnSwitchOperatorPill = document.getElementById('btn-switch-operator-pill');
   const btnZoomOut = document.getElementById('btn-zoom-out');
   const btnZoomReset = document.getElementById('btn-zoom-reset');
   const btnZoomIn = document.getElementById('btn-zoom-in');
@@ -56,7 +67,37 @@ export function createHudBindings({
     hologram3dVisible: null,
     cameraSleeping: null,
     themeDark: null,
+    switchPillVisible: null,
+    switchPillLeft: -1,
+    switchPillTop: -1,
   };
+
+  function isFullscreenActive() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function syncFullscreenUi() {
+    if (!btnFullscreen) return;
+    const active = isFullscreenActive();
+    btnFullscreen.classList.toggle('active', active);
+    btnFullscreen.title = active ? 'Exit Fullscreen (F)' : 'Toggle Fullscreen (F)';
+    btnFullscreen.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+
+  function toggleFullscreen() {
+    if (isFullscreenActive()) {
+      const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+      if (typeof exitFn === 'function') {
+        Promise.resolve(exitFn.call(document)).catch(() => {});
+      }
+      return;
+    }
+    const root = document.documentElement;
+    const reqFn = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (typeof reqFn === 'function') {
+      Promise.resolve(reqFn.call(root)).catch(() => {});
+    }
+  }
 
   function markUserActivity(nowMs = performance.now()) {
     lastActivityMs = nowMs;
@@ -163,6 +204,57 @@ export function createHudBindings({
       hudCache.cameraSleeping = state.tracker.cameraSleeping;
       sleepOverlay?.classList.toggle('hidden', !state.tracker.cameraSleeping);
     }
+
+    const cameraTrackingOn =
+      Boolean(state.tracker.cameraActive) &&
+      !state.tracker.mouseOnly &&
+      Boolean(state.tracker.gesturesEnabled);
+    const lockMode = state.settings?.operatorLockMode || 'biometric';
+    const isLocked =
+      (lockMode === 'biometric' && Boolean(state.subject?.enrolled)) ||
+      ((lockMode === 'single' || lockMode === 'double') && Boolean(state.operatorLock?.locked));
+    const showSwitchPill = Boolean(
+      btnSwitchOperatorPill && cameraTrackingOn && isLocked && !state.hologram.active
+    );
+
+    if (hudCache.switchPillVisible !== showSwitchPill) {
+      hudCache.switchPillVisible = showSwitchPill;
+      btnSwitchOperatorPill?.classList.toggle('hidden', !showSwitchPill);
+      if (!showSwitchPill) {
+        hudCache.switchPillLeft = -1;
+        hudCache.switchPillTop = -1;
+      }
+    }
+
+    if (showSwitchPill && btnSwitchOperatorPill) {
+      const btnW = btnSwitchOperatorPill.offsetWidth || 152;
+      const maxRight = state.width - TRAY_WIDTH - 12;
+      let left;
+      let top;
+      if (lockMode === 'biometric' && state.subject?.bannerRect?.w > 0) {
+        const rect = state.subject.bannerRect;
+        if (rect.x + rect.w + 8 + btnW <= maxRight) {
+          left = Math.round(rect.x + rect.w + 8);
+          top = Math.round(rect.y);
+        } else {
+          left = Math.max(
+            12,
+            Math.min(maxRight - btnW, Math.round(rect.x + (rect.w - btnW) * 0.5))
+          );
+          top = Math.round(rect.y + rect.h + 6);
+        }
+      } else {
+        const bannerY = state.alerts.length > 0 ? HUD_HEIGHT + 62 : HUD_HEIGHT + 12;
+        left = Math.max(12, Math.min(maxRight - btnW, Math.round((state.width - btnW) * 0.5)));
+        top = Math.round(bannerY);
+      }
+      if (hudCache.switchPillLeft !== left || hudCache.switchPillTop !== top) {
+        hudCache.switchPillLeft = left;
+        hudCache.switchPillTop = top;
+        btnSwitchOperatorPill.style.left = `${left}px`;
+        btnSwitchOperatorPill.style.top = `${top}px`;
+      }
+    }
   }
 
   function bindAll() {
@@ -188,7 +280,7 @@ export function createHudBindings({
       audio.unlock();
       const key = e.target.value;
       if (key) {
-        loadPreset(key, state.width, state.height);
+        loadPreset(key, state.width, state.height, { leftInset: guide.getSafeLeftInset() });
         guide.setPresetTip(key);
         audio.playSnapClick();
       }
@@ -208,6 +300,22 @@ export function createHudBindings({
       if (!state.muted) audio.unlock();
       btnMute.textContent = state.muted ? 'Audio muted' : 'Audio on';
       btnMute.classList.toggle('muted', state.muted);
+    });
+
+    btnFullscreen?.addEventListener('click', () => {
+      audio.unlock();
+      toggleFullscreen();
+      audio.playToggleClick(!isFullscreenActive());
+    });
+    document.addEventListener('fullscreenchange', syncFullscreenUi);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenUi);
+    syncFullscreenUi();
+
+    btnSwitchOperatorPill?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      audio.unlock();
+      tracker.resetOperatorLock();
+      audio.playToggleClick(false);
     });
 
     btnGestures.addEventListener('click', () => {
@@ -300,13 +408,20 @@ export function createHudBindings({
           return;
         }
       }
-      if (e.code === 'KeyL') {
+      if (e.code === 'KeyL' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         audio.unlock();
         tracker.resetOperatorLock();
         audio.playToggleClick(false);
         return;
       }
-      if (e.code === 'KeyH') {
+      if (e.code === 'KeyF' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        audio.unlock();
+        toggleFullscreen();
+        audio.playToggleClick(!isFullscreenActive());
+        return;
+      }
+      if (e.code === 'KeyH' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (state.hologram.active && !state.hologram.closing) {
           hologramCtrl.closeHologram();
         } else if (state.cursor.visible && !isPointInTray(state, state.cursor.x, state.cursor.y)) {

@@ -120,6 +120,13 @@ export class GuideController {
     this.el.toggleBtn.classList.toggle('active', this.visible);
   }
 
+  getSafeLeftInset() {
+    if (!this.visible || !this.el.panel) return 0;
+    const rect = this.el.panel.getBoundingClientRect();
+    const right = rect && rect.width > 0 ? rect.right : 300;
+    return Math.ceil(right) + 16;
+  }
+
   selectMission(idx) {
     this.index = idx;
     this.missionTracker = { sawFault: false, sawStorm: false };
