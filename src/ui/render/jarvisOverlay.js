@@ -168,8 +168,16 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
     ? mapVideoBoxToScreen(subj.operatorFace.bbox, vw, vh, width, height)
     : null;
 
-  // 1. Iron Man / Stark parallax visor corner HUD framing
-  if (!state.hologram.active) {
+  const lockAge = timeMs - (subj.lockedAtMs || 0);
+  const welcomeAge = timeMs - (subj.welcomeBackAtMs || 0);
+  const showLockBurst = subj.enrolled && subj.lockedAtMs > 0 && lockAge >= 0 && lockAge <= 2200;
+  const showWelcomeBurst = subj.enrolled && subj.welcomeBackAtMs > 0 && welcomeAge >= 0 && welcomeAge <= 2000;
+  const showTurnAway = Boolean(
+    subj.enrolled && subj.operatorPresent && subj.facingAway && state.settings?.turnAwayPause !== false
+  );
+
+  // 1. Iron Man / Stark parallax visor corner HUD framing during active biometric transitions
+  if (!state.hologram.active && (subj.enrolling || showLockBurst || showWelcomeBurst || showTurnAway)) {
     drawVisorCornerHud(ctx, subj, width, height, timeMs, glowOn, theme);
   }
 
@@ -214,11 +222,6 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
   }
 
   // 3. Kinetic Enrollment Scan, Lock Finale, Welcome Reacquire, & Turn-Away Pause
-  const lockAge = timeMs - (subj.lockedAtMs || 0);
-  const welcomeAge = timeMs - (subj.welcomeBackAtMs || 0);
-  const showLockBurst = subj.enrolled && subj.lockedAtMs > 0 && lockAge >= 0 && lockAge <= 2200;
-  const showWelcomeBurst = subj.enrolled && subj.welcomeBackAtMs > 0 && welcomeAge >= 0 && welcomeAge <= 2000;
-
   if (!state.hologram.active) {
     if (subj.enrolling && opFaceBox && subj.operatorFace) {
       drawAnimatedWireframeMesh(ctx, subj.operatorFace, subj, width, height, theme.jarvisPrimary, 0.95, glowOn, timeMs, 'scan');
@@ -269,12 +272,7 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
     pillColor = theme.jarvisPrimary;
     pillProgress = subj.enrollProgress;
   } else if (!subj.enrolled) {
-    const engineTag = subj.arcfaceReady
-      ? `ArcFace ${subj.arcfaceProvider || 'Ready'}`
-      : subj.workerReady
-      ? 'Loading ArcFace…'
-      : 'Standby';
-    pillText = `J.A.R.V.I.S. STANDBY  //  Show 👍 briefly to start Face ID (${idLabel}) · ${engineTag}`;
+    pillText = `STANDBY  //  Show 👍 for Face ID (${idLabel})`;
     pillColor = theme.jarvisSecondary;
   } else if (showLockBurst) {
     const angleCount = subj.enrollAngleCount || 3;
@@ -344,7 +342,7 @@ export function drawJarvisBiometricOverlay(ctx, state, timeMs) {
   ctx.fillStyle = pillColor;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(pillText, width * 0.5 + 4, bannerY + 13.5);
+  ctx.fillText(pillText, width * 0.5 + 4, bannerY + 13.5, Math.max(80, pillW - 34));
 
   if (pillProgress !== null) {
     const barPad = 12;

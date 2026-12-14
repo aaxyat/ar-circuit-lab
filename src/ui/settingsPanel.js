@@ -77,6 +77,9 @@ export class SettingsController {
     bindSelect(this.el.trackRate, 'trackingRateHz', true);
     bindSelect(this.el.trackWidth, 'trackingInputWidth', true);
     bindSelect(this.el.operatorLock, 'operatorLockMode', false);
+    if (this.el.ecoPause) {
+      bindSelect(this.el.ecoPause, 'ecoPauseSec', true);
+    }
     bindSelect(this.el.idleSleep, 'idleSleepMin', true);
 
     bindCheckbox(this.el.glow, 'glowEffects');
@@ -157,8 +160,10 @@ export class SettingsController {
     const shortPill = profile === 'low' ? 'LO' : profile === 'high' ? 'HI' : 'CU';
     const fullPill = profile === 'low' ? 'LOW-END' : profile === 'high' ? 'HIGH-END' : 'CUSTOM';
 
-    this.el.tierPill.className = `tier-pill ${pillClass}`;
-    this.el.tierPill.textContent = shortPill;
+    if (this.el.tierPill) {
+      this.el.tierPill.className = `tier-pill ${pillClass}`;
+      this.el.tierPill.textContent = shortPill;
+    }
 
     this.el.profileBadge.className = `tier-pill ${pillClass}`;
     this.el.profileBadge.textContent = fullPill;
@@ -205,6 +210,9 @@ export class SettingsController {
     const crowdPct = Math.round((s.crowdMinHandSize ?? 0.07) * 100);
     this.el.crowdSize.value = String(crowdPct);
     this.el.valCrowdSize.textContent = crowdPct === 0 ? 'Off' : `${crowdPct}%`;
+    if (this.el.ecoPause) {
+      this.el.ecoPause.value = String(s.ecoPauseSec ?? 15);
+    }
     this.el.idleSleep.value = String(s.idleSleepMin ?? 2);
 
     this.el.twoHand.checked = Boolean(s.twoHandEnabled);

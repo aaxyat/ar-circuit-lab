@@ -86,6 +86,7 @@ export class HandTracker {
     this.lastPoseDetectMs = -Infinity;
     this.lastArcfaceMs = -Infinity;
     this.lastSegMs = -Infinity;
+    this.lastPresenceProbeMs = -Infinity;
     this.latestSubjectFaces = [];
     this.latestSubjectPoses = [];
     this.lastRawHands = [];
@@ -448,14 +449,21 @@ export class HandTracker {
     const needSeg = Boolean(
       this.state.viewMode === 'ar' && settings?.subjectFocusDim && !this.state.hologram?.active
     );
-    if (!isBio && !needSeg) return;
+    const ecoPauseSec = settings?.ecoPauseSec ?? 15;
+    const noRecentHands =
+      !this.handSlots[0].active &&
+      !this.handSlots[1].active &&
+      nowMs - Math.max(this.handSlots[0].lastSeenMs, this.handSlots[1].lastSeenMs) >= 5000;
+    const needLightweightPresence = !isBio && ecoPauseSec > 0 && noRecentHands;
+    if (!isBio && !needSeg && !needLightweightPresence) return;
 
-    const faceInterval =
-      isBio && this.subjectLockMgr.enrollActive
+    const faceInterval = isBio
+      ? this.subjectLockMgr.enrollActive
         ? 65
-        : isBio && this.subjectLockMgr.enrolled && !this.subjectLockMgr.operatorPresent
+        : this.subjectLockMgr.enrolled && !this.subjectLockMgr.operatorPresent
         ? 220
-        : 85;
+        : 85
+      : 1250;
     const poseInterval = 95;
     const arcInterval = !isBio
       ? Infinity
@@ -468,7 +476,7 @@ export class HandTracker {
       : 420;
     const segInterval = 95;
 
-    const runFace = isBio && nowMs - this.lastFaceDetectMs >= faceInterval;
+    const runFace = (isBio || needLightweightPresence) && nowMs - this.lastFaceDetectMs >= faceInterval;
     const runPose = isBio && nowMs - this.lastPoseDetectMs >= poseInterval;
     const runArcface = runFace && nowMs - this.lastArcfaceMs >= arcInterval;
     const runSegmenter = needSeg && nowMs - this.lastSegMs >= segInterval;
@@ -608,6 +616,112 @@ export class HandTracker {
     this.state.tracker.cameraActive = false;
   }
 
+  pauseVideoPlayback() {
+    if (this.videoEl && !this.videoEl.paused) {
+      this.videoEl.pause();
+    }
+  }
+
+  resumeVideoPlayback() {
+    if (this.videoEl && this.state.tracker.cameraActive && this.videoEl.paused) {
+      this.videoEl.play().catch(() => {});
+    }
+  }
+
+  setEcoPaused(paused, manual = false) {
+    const nextPaused = Boolean(paused);
+    const nextManual = Boolean(nextPaused && manual);
+    this.state.tracker.ecoPaused = nextPaused;
+    this.state.tracker.manualPaused = nextManual;
+
+    if (nextPaused) {
+      for (const slot of this.handSlots) {
+        this._resetSlot(slot);
+      }
+      this._resetTwoHandInternal();
+      this.lastRawHands = [];
+      this.latestSubjectFaces = [];
+      this.latestSubjectPoses = [];
+      this.lastPresenceProbeMs = -Infinity;
+      this.state.tracker.personPresent = false;
+      this.state.tracker.statusText = nextManual ? 'Paused (cooling)' : 'Eco standby';
+      if (nextManual) {
+        this.pauseVideoPlayback();
+      }
+    } else {
+      this.resumeVideoPlayback();
+      const now = performance.now();
+      this.state.tracker.personPresent = true;
+      this.state.tracker.lastPersonSeenMs = now;
+      this.lastDetectMs = -Infinity;
+    }
+  }
+
+  _dispatchEcoPresenceProbe(nowMs) {
+    if (
+      !this.state.tracker.cameraActive ||
+      this.state.tracker.mouseOnly ||
+      this.state.tracker.cameraSleeping ||
+      !this.state.tracker.gesturesEnabled ||
+      this.videoEl.readyState < 2
+    ) {
+      return;
+    }
+    if (nowMs - this.lastPresenceProbeMs < 1250) return;
+
+    if (
+      this.subjectWorkerReady &&
+      this.subjectWorker &&
+      !this.subjectWorkerBusy &&
+      !this.subjectBitmapInFlight
+    ) {
+      this.lastPresenceProbeMs = nowMs;
+      const ts = Math.max(this._lastSubjectTs + 1, Math.floor(nowMs));
+      this._lastSubjectTs = ts;
+      this.subjectBitmapInFlight = true;
+      createImageBitmap(this.videoEl, { resizeWidth: 240, resizeHeight: 135 })
+        .then((bitmap) => {
+          this.subjectBitmapInFlight = false;
+          if (!this.subjectWorkerReady || !this.subjectWorker || this.subjectWorkerBusy) {
+            if (typeof bitmap.close === 'function') bitmap.close();
+            return;
+          }
+          this.subjectWorkerBusy = true;
+          this.subjectWorker.postMessage(
+            {
+              type: 'frame',
+              bitmap,
+              timestampMs: ts,
+              runFace: true,
+              runPose: false,
+              runArcface: false,
+              runSegmenter: false,
+            },
+            [bitmap]
+          );
+        })
+        .catch(() => {
+          this.subjectBitmapInFlight = false;
+        });
+    } else if (this.workerReady && this.worker && !this.workerBusy && !this.bitmapInFlight) {
+      this.lastPresenceProbeMs = nowMs;
+      this.bitmapInFlight = true;
+      createImageBitmap(this.videoEl, { resizeWidth: 240, resizeHeight: 135 })
+        .then((bitmap) => {
+          this.bitmapInFlight = false;
+          if (!this.workerReady || !this.worker || this.workerBusy) {
+            if (typeof bitmap.close === 'function') bitmap.close();
+            return;
+          }
+          this.workerBusy = true;
+          this.worker.postMessage({ type: 'frame', bitmap, timestampMs: nowMs }, [bitmap]);
+        })
+        .catch(() => {
+          this.bitmapInFlight = false;
+        });
+    }
+  }
+
   sleepCamera() {
     if (!this.state.tracker.cameraActive && !this.stream) return;
     this._stopCamera();
@@ -618,6 +732,8 @@ export class HandTracker {
     for (const slot of this.handSlots) {
       this._resetSlot(slot);
     }
+    this.state.tracker.ecoPaused = false;
+    this.state.tracker.manualPaused = false;
     this.state.tracker.cameraSleeping = true;
     this.state.tracker.statusText = 'Camera sleeping';
   }
@@ -933,6 +1049,35 @@ export class HandTracker {
   }
 
   update(nowMs) {
+    if (this.state.tracker.ecoPaused) {
+      if (this.state.tracker.manualPaused) {
+        this.state.tracker.statusText = 'Paused (cooling)';
+        return;
+      }
+      let detected = false;
+      if (this.hasNewSubjectData) {
+        this.hasNewSubjectData = false;
+        if (this.latestSubjectFaces.length > 0 || this.latestSubjectPoses.length > 0) {
+          detected = true;
+        }
+      }
+      if (this.hasNewLandmarks) {
+        this.hasNewLandmarks = false;
+        if (this.pendingLandmarks && this.pendingLandmarks.length > 0) {
+          detected = true;
+        }
+      }
+      if (detected) {
+        this.state.tracker.personPresent = true;
+        this.state.tracker.lastPersonSeenMs = nowMs;
+      } else {
+        this.state.tracker.personPresent = false;
+        this.state.tracker.statusText = 'Eco standby';
+        this._dispatchEcoPresenceProbe(nowMs);
+      }
+      return;
+    }
+
     const twoHand = this.state.twoHand;
     const settings = this.state.settings;
     const ol = this.state.operatorLock;
@@ -1206,6 +1351,18 @@ export class HandTracker {
     }
 
     const anyHandActive = this.handSlots[0].active || this.handSlots[1].active;
+    const anyPersonDetected =
+      this.latestSubjectFaces.length > 0 ||
+      this.latestSubjectPoses.length > 0 ||
+      this.lastRawHands.length > 0 ||
+      anyHandActive ||
+      Boolean(this.state.operatorLock?.charging) ||
+      Boolean(this.state.subject?.operatorPresent) ||
+      Boolean(this.state.subject?.enrolling);
+    this.state.tracker.personPresent = anyPersonDetected;
+    if (anyPersonDetected) {
+      this.state.tracker.lastPersonSeenMs = nowMs;
+    }
     this._writeStateHands(anyHandActive, lockMode, ol);
   }
 }

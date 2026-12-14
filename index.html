@@ -21,7 +21,6 @@
     <header id="hud-top">
       <div class="hud-brand">
         <h1>AR Circuit Lab</h1>
-        <span class="brand-tag">Bench v1</span>
       </div>
 
       <div class="hud-controls">
@@ -71,45 +70,44 @@
           </button>
         </div>
 
-        <button id="btn-clear" class="hud-btn danger" type="button">
-          Clear board
+        <button id="btn-clear" class="hud-btn danger" type="button" title="Clear workbench">
+          Clear
         </button>
 
-        <button id="btn-gestures" class="hud-btn active" type="button" title="Toggle hand gesture detection">
-          Gestures on
-        </button>
-
-        <button id="btn-guide" class="hud-btn active" type="button" title="Toggle guided missions">
+        <button id="btn-guide" class="hud-btn" type="button" title="Toggle guided missions">
           Guide
         </button>
 
-        <button id="btn-mute" class="hud-btn icon-btn" type="button" title="Toggle audio">
-          Audio on
-        </button>
-
-        <button id="btn-theme-toggle" class="hud-btn icon-btn" type="button" title="Toggle Daylight Light / Dark theme">
-          ☀️
-        </button>
-
-        <button id="btn-fullscreen" class="hud-btn icon-btn" type="button" title="Toggle Fullscreen (F)" aria-label="Toggle Fullscreen">
-          ⛶
-        </button>
+        <div class="segmented-control hud-icon-group" role="group" aria-label="Quick controls">
+          <button id="btn-gestures" class="hud-btn icon-btn active" type="button" title="Hand gestures: On" aria-label="Toggle hand gestures" aria-pressed="true">
+            ✋
+          </button>
+          <button id="btn-mute" class="hud-btn icon-btn" type="button" title="Audio: On" aria-label="Toggle audio" aria-pressed="false">
+            🔊
+          </button>
+          <button id="btn-theme-toggle" class="hud-btn icon-btn" type="button" title="Toggle Daylight Light / Dark theme" aria-label="Toggle theme">
+            ☀️
+          </button>
+          <button id="btn-fullscreen" class="hud-btn icon-btn" type="button" title="Toggle Fullscreen (F)" aria-label="Toggle Fullscreen">
+            ⛶
+          </button>
+          <button id="btn-eco-pause" class="hud-btn icon-btn" type="button" title="Pause &amp; cool laptop (P)" aria-label="Pause lab">
+            ⏸
+          </button>
+        </div>
 
         <button id="btn-settings" class="hud-btn settings-trigger" type="button" title="System &amp; quality settings">
-          <span>Settings</span>
-          <span id="settings-tier-pill" class="tier-pill tier-high">HI</span>
+          Settings
         </button>
 
         <div id="status-badge" class="status-badge">
           <span id="status-dot" class="status-dot"></span>
           <span id="status-text">Initializing…</span>
-          <span class="status-sep">/</span>
-          <span id="fps-text">60 fps</span>
         </div>
       </div>
     </header>
 
-    <aside id="guide-panel" class="guide-panel" aria-label="Guided challenges">
+    <aside id="guide-panel" class="guide-panel hidden" aria-label="Guided challenges">
       <div class="guide-head">
         <div class="guide-head-left">
           <span id="guide-counter" class="guide-counter">1 / 5</span>
@@ -130,17 +128,17 @@
       </div>
     </aside>
 
-    <aside id="gesture-legend" class="gesture-legend" aria-label="Visitor gesture guide">
+    <aside id="gesture-legend" class="gesture-legend collapsed" aria-label="Visitor gesture guide">
       <div class="gesture-legend-head">
-        <span class="gesture-legend-title">✋ Visitor Gestures</span>
+        <span class="gesture-legend-title">✋ Gestures</span>
         <button
           id="gesture-legend-toggle"
           class="guide-hide"
           type="button"
-          aria-expanded="true"
-          title="Collapse visitor gesture guide"
+          aria-expanded="false"
+          title="Expand visitor gesture guide"
         >
-          Hide
+          Show
         </button>
       </div>
       <div id="gesture-legend-body" class="gesture-legend-body">
@@ -360,6 +358,17 @@
           </div>
 
           <div class="setting-row">
+            <label for="set-eco-pause">Auto-Pause (No People)</label>
+            <select id="set-eco-pause" class="setting-select">
+              <option value="0">Off</option>
+              <option value="10">10 sec</option>
+              <option value="15">15 sec</option>
+              <option value="30">30 sec</option>
+              <option value="60">60 sec</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
             <label for="set-idle-sleep">Idle Camera Sleep</label>
             <select id="set-idle-sleep" class="setting-select">
               <option value="0">Off</option>
@@ -414,12 +423,15 @@
       ↺ Switch Operator [L]
     </button>
 
-    <div id="gesture-hint" class="gesture-hint">
-      <span>Open hands aim</span>
-      <span class="hint-sep">/</span>
-      <span>Fists grab &amp; mid-air splice wires</span>
-      <span class="hint-sep">/</span>
-      <span>☝️☝️ Two index fingers expand &amp; zoom hologram</span>
+    <div id="eco-pause-overlay" class="sleep-overlay hidden" role="dialog" aria-label="Eco standby">
+      <div class="sleep-card eco-card">
+        <span id="eco-pause-badge" class="sleep-badge eco-badge">ECO STANDBY · COOLING</span>
+        <h2 id="eco-pause-title">Paused — No Visitors Detected</h2>
+        <p id="eco-pause-desc">
+          AI vision &amp; 60 FPS rendering paused to save battery and keep your laptop cool. Step in front of the camera or click Resume to wake.
+        </p>
+        <button id="btn-resume-eco" class="primary-btn" type="button">Resume Lab</button>
+      </div>
     </div>
 
     <div id="sleep-overlay" class="sleep-overlay hidden" role="dialog" aria-label="Camera sleeping">

@@ -307,7 +307,7 @@ body.hologram-open .fault-vignette {
 .gesture-legend {
   position: fixed;
   left: 16px;
-  bottom: 110px;
+  bottom: 16px;
   width: 284px;
   padding: 11px 13px;
   border-radius: 8px;
@@ -411,7 +411,7 @@ body.theme-dark .gesture-legend {
 
 @media (max-height: 640px) {
   .gesture-legend {
-    bottom: 104px;
+    bottom: 12px;
     padding: 8px 10px;
   }
   .gesture-legend-body {
@@ -420,6 +420,11 @@ body.theme-dark .gesture-legend {
   .gesture-legend-row {
     padding: 4px 6px;
   }
+}
+
+body.dragging-node #gesture-legend {
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* Loading Overlay */
@@ -523,8 +528,7 @@ body.theme-dark .primary-btn {
 #gesture-legend,
 #settings-panel,
 #alert-banner,
-#btn-switch-operator-pill,
-#gesture-hint {
+#btn-switch-operator-pill {
   transition: opacity 0.22s ease;
 }
 
@@ -533,8 +537,7 @@ body.hologram-open #guide-panel,
 body.hologram-open #gesture-legend,
 body.hologram-open #settings-panel,
 body.hologram-open #alert-banner,
-body.hologram-open #btn-switch-operator-pill,
-body.hologram-open #gesture-hint {
+body.hologram-open #btn-switch-operator-pill {
   opacity: 0;
   pointer-events: none;
 }
@@ -544,8 +547,7 @@ body.fx-glass-hud #hud-top,
 body.fx-glass-hud .guide-panel,
 body.fx-glass-hud .gesture-legend,
 body.fx-glass-hud .settings-panel,
-body.fx-glass-hud .switch-operator-pill,
-body.fx-glass-hud .gesture-hint {
+body.fx-glass-hud .switch-operator-pill {
   background: rgba(255, 255, 255, 0.93);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -555,24 +557,23 @@ body.theme-dark.fx-glass-hud #hud-top,
 body.theme-dark.fx-glass-hud .guide-panel,
 body.theme-dark.fx-glass-hud .gesture-legend,
 body.theme-dark.fx-glass-hud .settings-panel,
-body.theme-dark.fx-glass-hud .switch-operator-pill,
-body.theme-dark.fx-glass-hud .gesture-hint {
+body.theme-dark.fx-glass-hud .switch-operator-pill {
   background: rgba(20, 24, 30, 0.78);
 }
 
-/* Idle Camera Eco-Sleep Overlay */
+/* Idle Camera Eco-Sleep & Cooling Standby Overlays (static, zero GPU blur) */
 .sleep-overlay {
   position: fixed;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(241, 245, 249, 0.88);
+  background: rgba(241, 245, 249, 0.92);
   z-index: 35;
 }
 
 body.theme-dark .sleep-overlay {
-  background: rgba(11, 14, 18, 0.84);
+  background: rgba(11, 14, 18, 0.88);
 }
 
 .sleep-overlay.hidden {
@@ -585,7 +586,7 @@ body.theme-dark .sleep-overlay {
   border-radius: 8px;
   background: var(--chassis);
   border: 1px solid var(--hairline-strong);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.25);
   text-align: center;
 }
 
@@ -600,6 +601,12 @@ body.theme-dark .sleep-overlay {
   background: rgba(245, 158, 11, 0.14);
   color: var(--amber);
   border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.eco-badge {
+  background: rgba(5, 150, 105, 0.12);
+  color: var(--phosphor);
+  border-color: rgba(5, 150, 105, 0.45);
 }
 
 .sleep-card h2 {

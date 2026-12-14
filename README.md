@@ -26,7 +26,7 @@
   - Zero-copy 4-layer GPU compositor (`#webcam` → `#holo-backdrop` → `#holo-3d-canvas` → transparent `#lab-canvas`) with cached tray thumbnails, seamless mouse/trackpad fallback, and a top-bar **Gestures on/off** toggle.
 - **J.A.R.V.I.S. Face ID (Right → Left) & Exhibition Crowd Guard**:
   - Multi-angle offline biometric lock powered by `FaceLandmarker`, `PoseLandmarker Heavy`, `ImageSegmenter`, and `ArcFace ResNet-50` (`onnxruntime-web` WebGPU/WASM in `public/mediapipe/subjectWorker.js`) — show 👍 briefly, turn right, sweep through center, then turn left to bind `OP-01` + wrists.
-  - Includes **Bystander Shield** (`GUEST // IGNORED` brackets & rejected-hand ripples), **Turn Away to Pause** (`> 32°` yaw freeze when addressing an audience), **3D Hologram Head Parallax**, **AR Subject Focus Dimmer**, and a 1-click **`Switch Operator [L]`** visitor handoff pill right next to the status banner.
+  - Includes **Bystander Shield** (`GUEST // IGNORED` brackets & rejected-hand ripples), **Turn Away to Pause** (`> 32°` yaw freeze when addressing an audience), **3D Hologram Head Parallax**, **AR Subject Focus Dimmer**, a 1-click **`Switch Operator [L]`** visitor handoff pill, and **Presence-Aware Auto Eco-Pause (`15s` default, `[P]` manual pause)** that throttles AI vision/rendering and suspends audio whenever no people are in view to cool your laptop and save battery.
 - **Daylight Projector Light Theme & Presentation Controls**:
   - High-contrast **Daylight Light** (`☀️`) default theme engineered for bright rooms and low-contrast projectors (white-haloed wires & labels, crisp fault banners, bright 3D studio view) with an instant `☀️` / `🌙` **Dark Studio** toggle in the top bar and Settings.
   - 1-click **Fullscreen Presentation Mode (`F`)**, optional **Projector Large Labels** toggle (`14px` bold titles, `12px` pin labels, `4.5px` wire traces), **Bright-Room AR Contrast Veil** (`rgba(255, 255, 255, 0.28)` tint in Mirror AR + Light Mode), **Screen-Edge Fault Vignette Flash**, and a **Collapsible Visitor Gesture Legend Card** for booth guests.
@@ -62,7 +62,7 @@
 | **Toggle X-Ray Cutaway** | Grab top-right **X-Ray** button | Click **X-Ray** / **3D Solid** |
 | **Close Hologram** | Bring 2 hands together (pinch in at low zoom or wide open hands) | `Escape`, `H`, or **Close Hologram [X]** |
 | **Face ID / Switch Operator** | Show 👍 briefly, turn Right → Left | Click **`Switch Operator [L]`** pill or press `L` |
-| **Presentation & Theme** | — | Click `⛶` or press `F` (Fullscreen); click `☀️` / `🌙` (Theme) |
+| **Presentation & Theme** | — | Click `⛶` or press `F` (Fullscreen); click `☀️` / `🌙` (Theme); click `⏸` or press `P` (Eco Pause) |
 | **Presenter Showcase Hotkeys** | — | Press `1`–`6` (`Smart Fan`, `Protected LED`, `Mini LAN`, `Blown LED`, `Battery Short`, `Broadcast Storm`) |
 
 ## Getting Started

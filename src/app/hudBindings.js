@@ -27,6 +27,7 @@ export function createHudBindings({
   settingsPanel,
   hologramCtrl,
   canvas,
+  onEcoStateChange = () => {},
 }) {
   const btnModeWorkbench = document.getElementById('btn-mode-workbench');
   const btnModeAr = document.getElementById('btn-mode-ar');
@@ -35,6 +36,7 @@ export function createHudBindings({
   const btnGestures = document.getElementById('btn-gestures');
   const btnMute = document.getElementById('btn-mute');
   const btnFullscreen = document.getElementById('btn-fullscreen');
+  const btnEcoPause = document.getElementById('btn-eco-pause');
   const btnSwitchOperatorPill = document.getElementById('btn-switch-operator-pill');
   const btnZoomOut = document.getElementById('btn-zoom-out');
   const btnZoomReset = document.getElementById('btn-zoom-reset');
@@ -53,6 +55,11 @@ export function createHudBindings({
   const btnMouseOnly = document.getElementById('btn-mouse-only');
   const sleepOverlay = document.getElementById('sleep-overlay');
   const btnWakeCamera = document.getElementById('btn-wake-camera');
+  const ecoPauseOverlay = document.getElementById('eco-pause-overlay');
+  const ecoPauseBadge = document.getElementById('eco-pause-badge');
+  const ecoPauseTitle = document.getElementById('eco-pause-title');
+  const ecoPauseDesc = document.getElementById('eco-pause-desc');
+  const btnResumeEco = document.getElementById('btn-resume-eco');
 
   let lastActivityMs = performance.now();
   let preSleepViewMode = 'ar';
@@ -70,6 +77,9 @@ export function createHudBindings({
     arActive: null,
     hologram3dVisible: null,
     cameraSleeping: null,
+    ecoPaused: null,
+    manualPaused: null,
+    draggingNode: null,
     themeDark: null,
     switchPillVisible: null,
     switchPillLeft: -1,
@@ -124,6 +134,25 @@ export function createHudBindings({
     if (ok) {
       setViewMode(preSleepViewMode || 'ar');
     }
+    audio.resume();
+    onEcoStateChange();
+  }
+
+  function enterEcoPause(manual = false) {
+    if (state.tracker.ecoPaused && state.tracker.manualPaused === manual) return;
+    tracker.setEcoPaused(true, manual);
+    audio.suspend();
+    btnEcoPause?.classList.add('active');
+    onEcoStateChange();
+  }
+
+  function resumeFromEcoPause() {
+    if (!state.tracker.ecoPaused) return;
+    lastActivityMs = performance.now();
+    tracker.setEcoPaused(false, false);
+    audio.resume();
+    btnEcoPause?.classList.remove('active');
+    onEcoStateChange();
   }
 
   function syncBodyClasses() {
@@ -144,6 +173,11 @@ export function createHudBindings({
       if (!holo3dVisible) {
         clearComponent3D();
       }
+    }
+    const draggingNode = state.hands.some((h) => h.interaction.mode === 'drag-node');
+    if (hudCache.draggingNode !== draggingNode) {
+      hudCache.draggingNode = draggingNode;
+      document.body.classList.toggle('dragging-node', draggingNode);
     }
     const themeDark = state.settings?.theme === 'dark';
     if (hudCache.themeDark !== themeDark) {
@@ -169,7 +203,7 @@ export function createHudBindings({
       statusDot.classList.toggle('mouse-only', mouseOnly);
     }
     const fpsInt = Math.round(state.fps);
-    if (hudCache.fpsInt !== fpsInt) {
+    if (fpsText && hudCache.fpsInt !== fpsInt) {
       hudCache.fpsInt = fpsInt;
       fpsText.textContent = `${fpsInt} fps`;
     }
@@ -208,6 +242,32 @@ export function createHudBindings({
     if (hudCache.cameraSleeping !== state.tracker.cameraSleeping) {
       hudCache.cameraSleeping = state.tracker.cameraSleeping;
       sleepOverlay?.classList.toggle('hidden', !state.tracker.cameraSleeping);
+    }
+
+    const ecoPaused = Boolean(state.tracker.ecoPaused && !state.tracker.cameraSleeping);
+    const manualPaused = Boolean(state.tracker.manualPaused);
+    if (hudCache.ecoPaused !== ecoPaused || hudCache.manualPaused !== manualPaused) {
+      hudCache.ecoPaused = ecoPaused;
+      hudCache.manualPaused = manualPaused;
+      ecoPauseOverlay?.classList.toggle('hidden', !ecoPaused);
+      btnEcoPause?.classList.toggle('active', ecoPaused);
+      if (btnEcoPause) {
+        btnEcoPause.title = ecoPaused ? 'Resume lab (P)' : 'Pause & cool laptop (P)';
+        btnEcoPause.setAttribute('aria-pressed', ecoPaused ? 'true' : 'false');
+      }
+      if (ecoPaused && ecoPauseBadge && ecoPauseTitle && ecoPauseDesc) {
+        if (manualPaused) {
+          ecoPauseBadge.textContent = 'PAUSED · COOLING';
+          ecoPauseTitle.textContent = 'Lab Paused';
+          ecoPauseDesc.textContent =
+            'AI vision, video playback & rendering are paused to keep your laptop cool. Click Resume or press P to continue.';
+        } else {
+          ecoPauseBadge.textContent = 'ECO STANDBY · COOLING';
+          ecoPauseTitle.textContent = 'Paused — No Visitors Detected';
+          ecoPauseDesc.textContent =
+            'AI vision & 60 FPS rendering paused to save battery and keep your laptop cool. Step in front of the camera or click Resume to wake.';
+        }
+      }
     }
 
     const cameraTrackingOn =
@@ -346,7 +406,9 @@ export function createHudBindings({
       state.muted = !state.muted;
       audio.setMuted(state.muted);
       if (!state.muted) audio.unlock();
-      btnMute.textContent = state.muted ? 'Audio muted' : 'Audio on';
+      btnMute.textContent = state.muted ? '🔇' : '🔊';
+      btnMute.title = state.muted ? 'Audio: Muted' : 'Audio: On';
+      btnMute.setAttribute('aria-pressed', state.muted ? 'true' : 'false');
       btnMute.classList.toggle('muted', state.muted);
     });
 
@@ -359,6 +421,29 @@ export function createHudBindings({
     document.addEventListener('webkitfullscreenchange', syncFullscreenUi);
     syncFullscreenUi();
 
+    btnEcoPause?.addEventListener('click', () => {
+      if (state.tracker.ecoPaused) {
+        audio.unlock();
+        resumeFromEcoPause();
+        audio.playToggleClick(true);
+      } else {
+        enterEcoPause(true);
+      }
+    });
+
+    btnResumeEco?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      audio.unlock();
+      resumeFromEcoPause();
+      audio.playToggleClick(true);
+    });
+
+    ecoPauseOverlay?.addEventListener('click', () => {
+      audio.unlock();
+      resumeFromEcoPause();
+      audio.playToggleClick(true);
+    });
+
     btnSwitchOperatorPill?.addEventListener('click', (e) => {
       e.stopPropagation();
       audio.unlock();
@@ -369,7 +454,8 @@ export function createHudBindings({
     btnGestures.addEventListener('click', () => {
       audio.unlock();
       state.tracker.gesturesEnabled = !state.tracker.gesturesEnabled;
-      btnGestures.textContent = state.tracker.gesturesEnabled ? 'Gestures on' : 'Gestures off';
+      btnGestures.title = state.tracker.gesturesEnabled ? 'Hand gestures: On' : 'Hand gestures: Off';
+      btnGestures.setAttribute('aria-pressed', state.tracker.gesturesEnabled ? 'true' : 'false');
       btnGestures.classList.toggle('active', state.tracker.gesturesEnabled);
       document.body.classList.toggle(
         'mouse-mode',
@@ -407,6 +493,8 @@ export function createHudBindings({
           if (state.tracker.cameraSleeping && ev !== 'pointermove') {
             audio.unlock();
             wakeCameraFromSleep();
+          } else if (state.tracker.ecoPaused && !state.tracker.manualPaused) {
+            resumeFromEcoPause();
           }
         },
         { passive: true }
@@ -444,6 +532,21 @@ export function createHudBindings({
         wakeCameraFromSleep();
         return;
       }
+      if (state.tracker.ecoPaused) {
+        if (
+          e.code === 'KeyP' ||
+          e.code === 'Space' ||
+          e.code === 'Enter' ||
+          e.key === 'Escape' ||
+          (!state.tracker.manualPaused && !e.metaKey && !e.ctrlKey && !e.altKey)
+        ) {
+          e.preventDefault();
+          audio.unlock();
+          resumeFromEcoPause();
+          audio.playToggleClick(true);
+        }
+        return;
+      }
       if (e.key === 'Shift') hologramCtrl.setShiftHeld(true);
       if (
         e.target &&
@@ -451,6 +554,11 @@ export function createHudBindings({
           e.target.tagName === 'SELECT' ||
           e.target.tagName === 'TEXTAREA')
       ) {
+        return;
+      }
+      if (e.code === 'KeyP' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        enterEcoPause(true);
         return;
       }
       if (e.key === 'Escape') {
@@ -555,6 +663,8 @@ export function createHudBindings({
     updateHudDom,
     syncBodyClasses,
     markUserActivity,
+    enterEcoPause,
+    resumeFromEcoPause,
     getLeftSafeInset,
     getLastActivityMs: () => lastActivityMs,
     setLastActivityMs: (ms) => {

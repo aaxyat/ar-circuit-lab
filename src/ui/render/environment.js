@@ -89,36 +89,70 @@ export function drawEmptyPrompt(ctx, state) {
   const cx = (state.width - TRAY_WIDTH) / 2;
   const cy = HUD_HEIGHT + (state.height - HUD_HEIGHT) / 2;
 
+  const title = 'Empty workbench';
+  const subtitle = 'Pull a part from the tray or press 1–6 for a demo.';
+  const padX = 28;
+  const maxCardW = Math.max(260, state.width - TRAY_WIDTH - 48);
+  const maxTextW = Math.max(180, maxCardW - padX * 2);
+
   ctx.save();
-  if (theme.isLight && state.viewMode === 'ar') {
+  ctx.font = '700 20px "Space Grotesk", -apple-system, sans-serif';
+  const titleW = ctx.measureText(title).width;
+
+  ctx.font = '500 13px "IBM Plex Mono", monospace';
+  const words = subtitle.split(' ');
+  const lines = [];
+  let cur = '';
+  for (const word of words) {
+    const candidate = cur ? `${cur} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxTextW) {
+      cur = candidate;
+    } else {
+      if (cur) lines.push(cur);
+      cur = word;
+    }
+  }
+  if (cur) lines.push(cur);
+
+  let maxLineW = 0;
+  for (const line of lines) {
+    maxLineW = Math.max(maxLineW, ctx.measureText(line).width);
+  }
+
+  const cardW = Math.min(maxCardW, Math.max(320, Math.ceil(Math.max(titleW, maxLineW)) + padX * 2));
+  const lineHeight = 20;
+  const cardH = 58 + lines.length * lineHeight;
+  const cardTop = cy - cardH * 0.5;
+
+  if (state.viewMode === 'ar') {
     ctx.beginPath();
-    ctx.roundRect(cx - 250, cy - 40, 500, 74, 10);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.roundRect(cx - cardW * 0.5, cardTop, cardW, cardH, 10);
+    ctx.fillStyle = theme.isLight ? 'rgba(255, 255, 255, 0.92)' : 'rgba(17, 20, 24, 0.84)';
     ctx.fill();
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = theme.hairlineStrong;
     ctx.stroke();
   }
+
   ctx.textAlign = 'center';
   ctx.fillStyle = theme.ink;
   ctx.font = '700 20px "Space Grotesk", -apple-system, sans-serif';
-  ctx.fillText('Empty workbench', cx, cy - 12);
+  ctx.fillText(title, cx, cardTop + 32);
 
   ctx.fillStyle = theme.inkMuted;
   ctx.font = '500 13px "IBM Plex Mono", monospace';
-  ctx.fillText(
-    'Pinch and pull a part left from the tray, or pick a preset demo above.',
-    cx,
-    cy + 16
-  );
+  for (let i = 0; i < lines.length; i++) {
+    ctx.fillText(lines[i], cx, cardTop + 58 + i * lineHeight);
+  }
   ctx.restore();
 }
 
 export function drawTrashZone(ctx, state) {
+  const dragging = state.hands.some((h) => h.interaction.mode === 'drag-node');
+  if (!dragging) return;
   const theme = getTheme(state);
   const tz = getTrashZoneRect(state.width, state.height);
   const active = state.hands.some((h) => h.interaction.overTrash);
-  const dragging = state.hands.some((h) => h.interaction.mode === 'drag-node');
 
   ctx.save();
   ctx.beginPath();

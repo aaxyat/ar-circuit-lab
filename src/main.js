@@ -127,6 +127,7 @@ const settingsPanel = new SettingsController(
     subjectDim: document.getElementById('set-subject-dim'),
     crowdSize: document.getElementById('set-crowd-size'),
     valCrowdSize: document.getElementById('val-crowd-size'),
+    ecoPause: document.getElementById('set-eco-pause'),
     idleSleep: document.getElementById('set-idle-sleep'),
     relockBtn: document.getElementById('btn-relock-operator'),
     twoHand: document.getElementById('set-two-hand'),
@@ -169,6 +170,7 @@ hud = createHudBindings({
   settingsPanel,
   hologramCtrl,
   canvas,
+  onEcoStateChange: () => wakeLoopNow(),
 });
 hud.bindAll();
 
@@ -176,8 +178,94 @@ let lastFrameMs = performance.now();
 let fpsAccumMs = 0;
 let fpsFrames = 0;
 let prevEnrollZoneCount = 0;
+let rafId = null;
+let ecoTimerId = null;
+
+function scheduleNextActiveFrame() {
+  if (rafId === null) {
+    rafId = requestAnimationFrame(tick);
+  }
+}
+
+function scheduleEcoHeartbeat() {
+  if (ecoTimerId === null) {
+    ecoTimerId = setTimeout(() => {
+      ecoTimerId = null;
+      scheduleNextActiveFrame();
+    }, 450);
+  }
+}
+
+function wakeLoopNow() {
+  if (ecoTimerId !== null) {
+    clearTimeout(ecoTimerId);
+    ecoTimerId = null;
+  }
+  scheduleNextActiveFrame();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    audio.suspend();
+    return;
+  }
+  hud.markUserActivity();
+  if (!state.tracker.ecoPaused && !state.tracker.cameraSleeping) {
+    audio.resume();
+  }
+  wakeLoopNow();
+});
 
 function tick(nowMs) {
+  rafId = null;
+
+  if (document.hidden) {
+    audio.suspend();
+    return;
+  }
+
+  if (state.tracker.cameraSleeping) {
+    hud.syncBodyClasses();
+    hud.updateHudDom();
+    audio.suspend();
+    return;
+  }
+
+  const sleepMin = state.settings?.idleSleepMin ?? 2;
+
+  if (state.tracker.ecoPaused) {
+    if (!state.tracker.manualPaused) {
+      tracker.update(nowMs);
+      if (state.tracker.personPresent) {
+        hud.resumeFromEcoPause();
+      } else if (
+        sleepMin > 0 &&
+        state.tracker.cameraActive &&
+        !state.tracker.mouseOnly &&
+        nowMs - hud.getLastActivityMs() >= sleepMin * 60000
+      ) {
+        hud.setPreSleepViewMode(state.viewMode);
+        tracker.sleepCamera();
+        hud.syncBodyClasses();
+        hud.updateHudDom();
+        audio.suspend();
+        return;
+      } else {
+        hud.syncBodyClasses();
+        hud.updateHudDom();
+        audio.suspend();
+        scheduleEcoHeartbeat();
+        return;
+      }
+    } else {
+      hud.syncBodyClasses();
+      hud.updateHudDom();
+      audio.suspend();
+      scheduleEcoHeartbeat();
+      return;
+    }
+  }
+
   const dtMs = Math.min(50, nowMs - lastFrameMs);
   const dtSec = dtMs / 1000;
   lastFrameMs = nowMs;
@@ -191,16 +279,24 @@ function tick(nowMs) {
   }
 
   tracker.update(nowMs);
-  if (
-    state.hands.some((h) => h.handDetected) ||
-    state.operatorLock.charging ||
-    state.subject?.operatorPresent ||
-    state.subject?.enrolling
-  ) {
+  if (state.tracker.personPresent) {
     hud.setLastActivityMs(nowMs);
   }
 
-  const sleepMin = state.settings?.idleSleepMin ?? 2;
+  const ecoPauseSec = state.settings?.ecoPauseSec ?? 15;
+  if (
+    ecoPauseSec > 0 &&
+    !state.tracker.ecoPaused &&
+    !state.tracker.cameraSleeping &&
+    nowMs - hud.getLastActivityMs() >= ecoPauseSec * 1000
+  ) {
+    hud.enterEcoPause(false);
+    hud.syncBodyClasses();
+    hud.updateHudDom();
+    scheduleEcoHeartbeat();
+    return;
+  }
+
   if (
     sleepMin > 0 &&
     state.tracker.cameraActive &&
@@ -210,6 +306,10 @@ function tick(nowMs) {
   ) {
     hud.setPreSleepViewMode(state.viewMode);
     tracker.sleepCamera();
+    hud.syncBodyClasses();
+    hud.updateHudDom();
+    audio.suspend();
+    return;
   }
 
   const subjZones = state.subject?.enrollZones;
@@ -286,11 +386,11 @@ function tick(nowMs) {
   hud.updateHudDom();
   renderScene(ctx, state, videoEl, nowMs);
 
-  requestAnimationFrame(tick);
+  scheduleNextActiveFrame();
 }
 
 applySettings(['canvasDprCap', 'glassHud', 'arBrightness']);
 window.addEventListener('resize', resizeCanvas);
 preloadHologramImages();
 tracker.init();
-requestAnimationFrame(tick);
+scheduleNextActiveFrame();

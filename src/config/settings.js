@@ -30,6 +30,7 @@ export const SYSTEM_PROFILES = {
     handSmoothing: 0.5,
     crowdMinHandSize: 0.07,
     operatorLockMode: 'biometric',
+    ecoPauseSec: 15,
     idleSleepMin: 2,
     bystanderHud: true,
     turnAwayPause: true,
@@ -59,6 +60,7 @@ export const SYSTEM_PROFILES = {
     handSmoothing: 0.5,
     crowdMinHandSize: 0.07,
     operatorLockMode: 'double',
+    ecoPauseSec: 15,
     idleSleepMin: 2,
     bystanderHud: false,
     turnAwayPause: true,
@@ -90,6 +92,7 @@ const ALLOWED_CANVAS_DPR = new Set([1, 1.25, 1.5, 2]);
 const ALLOWED_HOLO_DPR = new Set([0.75, 1, 1.25, 2]);
 const ALLOWED_PARTICLES = new Set(['off', 'low', 'high']);
 const ALLOWED_LOCK_MODES = new Set(['off', 'single', 'double', 'biometric']);
+const ALLOWED_ECO_PAUSE = new Set([0, 10, 15, 30, 60]);
 const ALLOWED_IDLE_SLEEP = new Set([0, 1, 2, 5]);
 const ALLOWED_THEMES = new Set(['light', 'dark']);
 
@@ -117,6 +120,7 @@ export function createDefaultSettings(profile = 'high') {
     handSmoothing: base.handSmoothing,
     crowdMinHandSize: base.crowdMinHandSize,
     operatorLockMode: base.operatorLockMode,
+    ecoPauseSec: base.ecoPauseSec,
     idleSleepMin: base.idleSleepMin,
     bystanderHud: base.bystanderHud,
     turnAwayPause: base.turnAwayPause,
@@ -183,6 +187,10 @@ function sanitizeSettings(raw) {
   }
   if (ALLOWED_LOCK_MODES.has(raw.operatorLockMode)) {
     clean.operatorLockMode = raw.operatorLockMode;
+  }
+  const ecoSec = Number(raw.ecoPauseSec);
+  if (ALLOWED_ECO_PAUSE.has(ecoSec)) {
+    clean.ecoPauseSec = ecoSec;
   }
   const sleepMin = Number(raw.idleSleepMin);
   if (ALLOWED_IDLE_SLEEP.has(sleepMin)) {

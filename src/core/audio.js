@@ -27,6 +27,19 @@ export class AudioEngine {
     }
   }
 
+  suspend() {
+    if (this.ctx && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  resume() {
+    if (this.muted) return;
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
   _canPlay() {
     if (this.muted) return false;
     if (!this.ctx) this.unlock();

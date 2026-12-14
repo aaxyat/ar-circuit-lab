@@ -82,13 +82,14 @@ export class GuideController {
     this.onLoadPreset = options.onLoadPreset || (() => {});
     this.onMissionComplete = options.onMissionComplete || (() => {});
 
-    this.visible = true;
+    this.visible = false;
     this.index = 0;
     this.completed = new Set();
     this.missionTracker = { sawFault: false, sawStorm: false };
     this.activePresetKey = null;
 
     this._bindEvents();
+    this.setVisible(false);
     this._render();
   }
 
